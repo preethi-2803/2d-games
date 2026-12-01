@@ -13,14 +13,14 @@ export class Renderer {
     this.hudRenderer = new HudRenderer();
   }
 
-  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse, hasNextLevel = false, levelSelectInfo = null, resonance = null) {
-    this.workshopRenderer.render(ctx, level, theodolite, viaduct, tension);
+  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse, hasNextLevel = false, levelSelectInfo = null, resonance = null, elapsedTime = 0) {
+    this.workshopRenderer.render(ctx, level, theodolite, viaduct, tension, resonance, elapsedTime);
 
     if (!viaduct.lockedViaduct) {
       this._drawAimingSightline(ctx, theodolite, mouse);
     }
 
-    this._drawLockedViaduct(ctx, viaduct.lockedViaduct);
+    this._drawLockedViaduct(ctx, viaduct.lockedViaduct, resonance, elapsedTime);
     this._drawActiveBeam(ctx, viaduct.activeBeam);
     this._drawMissFeedback(ctx, canvas.width, viaduct.missTimer, viaduct.missReason);
     this.hudRenderer.render(ctx, canvas.width, pressure, tension, resonance, Boolean(viaduct.lockedViaduct));
@@ -58,7 +58,7 @@ export class Renderer {
     }
   }
 
-  _drawLockedViaduct(ctx, locked) {
+  _drawLockedViaduct(ctx, locked, resonance = null, elapsedTime = 0) {
     if (!locked) return;
 
     ctx.save();
@@ -77,6 +77,36 @@ export class Renderer {
     ctx.moveTo(locked.x1, locked.y1);
     ctx.lineTo(locked.x2, locked.y2);
     ctx.stroke();
+
+    // Animated acoustic standing waveform along the viaduct
+    const targetState = resonance ? resonance.getTargetState(locked.nodeId) : null;
+    if (targetState) {
+      const dx = locked.x2 - locked.x1;
+      const dy = locked.y2 - locked.y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const strength = targetState.resonanceStrength;
+      const isMatched = strength >= targetState.activationThreshold;
+      const amp = isMatched ? 10 : strength > 0 ? 7 : 4;
+      const cycles = isMatched ? 6 : 11;
+      const speed = isMatched ? 10 : 22;
+
+      ctx.strokeStyle = isMatched ? '#5eead4' : strength > 0 ? '#7dd3fc' : '#f59e0b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      const steps = 48;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const envelope = Math.sin(t * Math.PI);
+        const wave = Math.sin(t * Math.PI * cycles - elapsedTime * speed) * amp * envelope;
+        const px = locked.x1 + dx * t + nx * wave;
+        const py = locked.y1 + dy * t + ny * wave;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -111,25 +141,35 @@ export class Renderer {
     ctx.fillText(level.name, 20, 20);
 
     if (state === 'MENU') {
-      ctx.fillStyle = 'rgba(12, 9, 6, 0.72)';
+      ctx.fillStyle = 'rgba(12, 9, 6, 0.76)';
       ctx.fillRect(0, 0, w, h);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#e8dcc4';
       ctx.font = 'bold 36px "Segoe UI", sans-serif';
-      ctx.fillText('G1465 – LUTHIER THEODOLITE', w / 2, h / 2 - 42);
+      ctx.fillText('G1465 – LUTHIER THEODOLITE', w / 2, 260);
       ctx.fillStyle = '#c89d66';
-      ctx.font = '20px "Segoe UI", sans-serif';
-      ctx.fillText('Press SPACE or Click to Enter Workshop', w / 2, h / 2 + 4);
+      ctx.font = '16px "Segoe UI", sans-serif';
+      ctx.fillText('Steampunk Acoustic Engineering Puzzle', w / 2, 295);
 
-      // Level Select button
+      // NEW GAME button (490..710, 342..388)
+      ctx.fillStyle = '#2d2219';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(490, 342, 220, 46);
+      ctx.strokeRect(490, 342, 220, 46);
+      ctx.fillStyle = '#e8dcc4';
+      ctx.font = 'bold 17px "Segoe UI", sans-serif';
+      ctx.fillText('NEW GAME (ENTER)', w / 2, 371);
+
+      // LEVEL SELECT button (490..710, 404..450)
       ctx.fillStyle = '#2d2219';
       ctx.strokeStyle = '#d4a259';
       ctx.lineWidth = 2;
-      ctx.fillRect(490, 403, 220, 44);
-      ctx.strokeRect(490, 403, 220, 44);
+      ctx.fillRect(490, 404, 220, 46);
+      ctx.strokeRect(490, 404, 220, 46);
       ctx.fillStyle = '#e8dcc4';
       ctx.font = 'bold 16px "Segoe UI", sans-serif';
-      ctx.fillText('LEVEL SELECT (L)', w / 2, 431);
+      ctx.fillText('LEVEL SELECT (L)', w / 2, 433);
     } else if (state === 'LEVEL_SELECT' && levelSelectInfo) {
       this._drawLevelSelect(ctx, w, h, levelSelectInfo);
     } else if (state === 'PAUSED') {
@@ -141,23 +181,34 @@ export class Renderer {
       ctx.fillText('PAUSED', w / 2, h / 2 - 10);
       ctx.fillStyle = '#c89d66';
       ctx.font = '18px "Segoe UI", sans-serif';
-      ctx.fillText('Press P or ESC to Resume', w / 2, h / 2 + 26);
+      ctx.fillText('Press P or ESC to Resume  |  M for Menu', w / 2, h / 2 + 26);
     } else if (state === 'LEVEL_COMPLETE') {
-      ctx.fillStyle = 'rgba(12, 9, 6, 0.68)';
+      ctx.fillStyle = 'rgba(12, 9, 6, 0.72)';
       ctx.fillRect(0, 0, w, h);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fde047';
       ctx.font = 'bold 34px "Segoe UI", sans-serif';
       if (hasNextLevel) {
-        ctx.fillText('VIADUCT LOCKED — LEVEL COMPLETE', w / 2, h / 2 - 18);
+        ctx.fillText('VIADUCT LOCKED — LEVEL COMPLETE', w / 2, h / 2 - 40);
+
+        // Dedicated NEXT LEVEL button (490..710, 398..444)
+        ctx.fillStyle = '#2d2219';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(490, 398, 220, 46);
+        ctx.strokeRect(490, 398, 220, 46);
         ctx.fillStyle = '#e8dcc4';
-        ctx.font = '18px "Segoe UI", sans-serif';
-        ctx.fillText('Press ENTER, SPACE or Click for Next Level  |  R to Replay', w / 2, h / 2 + 24);
+        ctx.font = 'bold 17px "Segoe UI", sans-serif';
+        ctx.fillText('NEXT LEVEL (ENTER)', w / 2, 427);
+
+        ctx.fillStyle = '#c89d66';
+        ctx.font = '15px "Segoe UI", sans-serif';
+        ctx.fillText('Press R to Replay  |  M for Menu', w / 2, 476);
       } else {
         ctx.fillText('WORKSHOP MASTERED — GAME COMPLETED', w / 2, h / 2 - 18);
         ctx.fillStyle = '#e8dcc4';
         ctx.font = '18px "Segoe UI", sans-serif';
-        ctx.fillText('All available levels complete! Press R to Replay', w / 2, h / 2 + 24);
+        ctx.fillText('All available levels complete! Press R to Replay  |  M for Menu', w / 2, h / 2 + 24);
       }
     } else if (state === 'GAME_OVER') {
       ctx.fillStyle = 'rgba(20, 6, 6, 0.78)';
@@ -168,7 +219,7 @@ export class Renderer {
       ctx.fillText('BOILER OVERLOAD — GAME OVER', w / 2, h / 2 - 18);
       ctx.fillStyle = '#e8dcc4';
       ctx.font = '18px "Segoe UI", sans-serif';
-      ctx.fillText('Pressure exceeded critical redline. Press R to Restart', w / 2, h / 2 + 24);
+      ctx.fillText('Pressure exceeded critical redline. Press R to Restart  |  M for Menu', w / 2, h / 2 + 24);
     }
   }
 
@@ -183,7 +234,7 @@ export class Renderer {
 
     ctx.fillStyle = '#c89d66';
     ctx.font = '15px "Segoe UI", sans-serif';
-    ctx.fillText('Click an unlocked bench or use A/D + ENTER', w / 2, 150);
+    ctx.fillText('Click an unlocked bench or use WASD/Arrows + ENTER', w / 2, 150);
 
     const startX = 220;
     const startY = 210;

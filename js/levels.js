@@ -27,6 +27,17 @@ export const LEVELS = [
       minAngle: -Math.PI * 0.42, // ~ -75 deg (upward)
       maxAngle: Math.PI * 0.22,  // ~ +40 deg (downward)
     },
+    soundboards: [
+      {
+        id: 'sb-1',
+        x: 790,
+        y: 425,
+        width: 64,
+        height: 45,
+        gain: 0.96,
+        outputs: ['node-1'],
+      },
+    ],
     nodes: [
       {
         id: 'node-1',
@@ -41,10 +52,13 @@ export const LEVELS = [
     strings: [
       {
         id: 'string-1',
-        x1: 600,
-        y1: 240,
-        x2: 600,
-        y2: 470,
+        x1: 590,
+        y1: 250,
+        x2: 790,
+        y2: 448,
+        from: 'emitter',
+        to: 'sb-1',
+        baseAttenuation: 1,
       },
     ],
   },
@@ -70,6 +84,36 @@ export const LEVELS = [
       minAngle: -Math.PI * 0.34,
       maxAngle: Math.PI * 0.14,
     },
+    soundboards: [
+      {
+        id: 'sb-2',
+        x: 560,
+        y: 280,
+        width: 64,
+        height: 36,
+        gain: 0.96,
+        outputs: [], // Transmits onward via string-2 to sb-1
+      },
+      {
+        id: 'sb-1',
+        x: 828,
+        y: 385,
+        width: 58,
+        height: 45,
+        gain: 0.96,
+        outputs: ['node-1'],
+      },
+      {
+        id: 'sb-decoy',
+        x: 860,
+        y: 170,
+        width: 54,
+        height: 34,
+        gain: 0,
+        enabled: false,
+        outputs: [],
+      },
+    ],
     nodes: [
       {
         id: 'node-1',
@@ -84,10 +128,33 @@ export const LEVELS = [
     strings: [
       {
         id: 'string-1',
+        x1: 380,
+        y1: 456,
+        x2: 560,
+        y2: 298,
+        from: 'emitter',
+        to: 'sb-2',
+        baseAttenuation: 0.98,
+      },
+      {
+        id: 'string-2',
+        x1: 624,
+        y1: 298,
+        x2: 828,
+        y2: 408,
+        from: 'sb-2',
+        to: 'sb-1',
+        baseAttenuation: 0.98,
+      },
+      {
+        id: 'string-3',
         x1: 770,
-        y1: 180,
+        y1: 185,
         x2: 770,
         y2: 430,
+        from: 'sb-decoy',
+        to: 'sb-1',
+        baseAttenuation: 1,
       },
     ],
   },

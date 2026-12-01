@@ -50,11 +50,15 @@ export class GameEngine {
     this.pressure = new PressureSystem();
     this.tension = new TensionSystem(this.currentLevel);
     this.resonance = new ResonanceSystem(this.currentLevel);
+    this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0);
     this.audio = new AudioSystem();
     this.renderer = new Renderer();
 
     this._audioInitialized = false;
     this._aimSoundCooldown = 0;
+    this._isDraggingDial = false;
+    this._lastDialDragY = 0;
+    this._levelLegitimatelyCompleted = false;
 
     this._loop = this._loop.bind(this);
   }
@@ -62,9 +66,14 @@ export class GameEngine {
   _loadUnlockedProgress() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      const parsed = raw !== null ? parseInt(raw, 10) : 0;
-      if (Number.isNaN(parsed) || parsed < 0) return 0;
-      return Math.min(parsed, Math.max(0, LEVELS.length - 1));
+      if (typeof raw !== 'string') return 0;
+      const trimmed = raw.trim();
+      if (!/^\d+$/.test(trimmed)) return 0;
+      const parsed = Number.parseInt(trimmed, 10);
+      if (!Number.isInteger(parsed) || parsed < 0 || parsed >= LEVELS.length) {
+        return 0;
+      }
+      return parsed;
     } catch {
       return 0;
     }
@@ -78,8 +87,29 @@ export class GameEngine {
     }
   }
 
+  isLevelUnlocked(index) {
+    return (
+      Number.isInteger(index) &&
+      index >= 0 &&
+      index < LEVELS.length &&
+      index <= this.unlockedLevelIndex
+    );
+  }
+
+  _unlockNextLevelOnCompletion() {
+    const nextIndex = this.currentLevelIndex + 1;
+    if (nextIndex < LEVELS.length && nextIndex > this.unlockedLevelIndex) {
+      this.unlockedLevelIndex = nextIndex;
+      this._saveUnlockedProgress();
+    }
+  }
+
+  startNewGame() {
+    return this.loadLevel(0);
+  }
+
   loadLevel(index) {
-    if (!Number.isInteger(index) || index < 0 || index >= LEVELS.length) {
+    if (!this.isLevelUnlocked(index)) {
       return false;
     }
 
@@ -92,22 +122,22 @@ export class GameEngine {
     this.pressure.reset();
     this.tension.reset(this.currentLevel);
     this.resonance.reset(this.currentLevel);
+    this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0);
     this._aimSoundCooldown = 0;
+    this._isDraggingDial = false;
+    this._levelLegitimatelyCompleted = false;
     this.state = GameState.PLAYING;
     return true;
   }
 
   nextLevel() {
-    const nextIndex = this.currentLevelIndex + 1;
-    if (nextIndex >= LEVELS.length) {
+    if (!this._levelLegitimatelyCompleted) {
       return false;
     }
-
-    if (nextIndex > this.unlockedLevelIndex) {
-      this.unlockedLevelIndex = nextIndex;
-      this._saveUnlockedProgress();
+    const nextIndex = this.currentLevelIndex + 1;
+    if (!this.isLevelUnlocked(nextIndex)) {
+      return false;
     }
-
     return this.loadLevel(nextIndex);
   }
 
@@ -153,7 +183,8 @@ export class GameEngine {
 
     if (this.state === GameState.MENU) {
       if (this.input.wasKeyJustPressed('KeyL')) {
-        this.selectedLevelSlot = this.currentLevelIndex;
+        this.audio.playSound('click');
+        this.selectedLevelSlot = 0;
         this.state = GameState.LEVEL_SELECT;
         return;
       }
@@ -161,21 +192,25 @@ export class GameEngine {
       if (this.input.mouse.justPressed) {
         const mx = this.input.mouse.x;
         const my = this.input.mouse.y;
-        // Level Select button bounds: centered at (600, 425), 220x44
-        if (mx >= 490 && mx <= 710 && my >= 403 && my <= 447) {
+        // NEW GAME button bounds: centered at (600, 365), 220x46
+        if (mx >= 490 && mx <= 710 && my >= 342 && my <= 388) {
           this.audio.playSound('click');
-          this.selectedLevelSlot = this.currentLevelIndex;
+          this.startNewGame();
+          return;
+        }
+        // LEVEL SELECT button bounds: centered at (600, 427), 220x46
+        if (mx >= 490 && mx <= 710 && my >= 404 && my <= 450) {
+          this.audio.playSound('click');
+          this.selectedLevelSlot = 0;
           this.state = GameState.LEVEL_SELECT;
           return;
         }
-        this.audio.playSound('click');
-        this.state = GameState.PLAYING;
         return;
       }
 
-      if (this.input.wasKeyJustPressed('Space')) {
+      if (this.input.wasKeyJustPressed('Enter') || this.input.wasKeyJustPressed('Space')) {
         this.audio.playSound('click');
-        this.state = GameState.PLAYING;
+        this.startNewGame();
       }
       return;
     }
@@ -193,10 +228,16 @@ export class GameEngine {
       } else if (this.input.wasKeyJustPressed('ArrowLeft') || this.input.wasKeyJustPressed('KeyA')) {
         this.audio.playSound('click');
         this.selectedLevelSlot = (this.selectedLevelSlot + 9) % 10;
+      } else if (this.input.wasKeyJustPressed('ArrowDown') || this.input.wasKeyJustPressed('KeyS')) {
+        this.audio.playSound('click');
+        this.selectedLevelSlot = (this.selectedLevelSlot + 5) % 10;
+      } else if (this.input.wasKeyJustPressed('ArrowUp') || this.input.wasKeyJustPressed('KeyW')) {
+        this.audio.playSound('click');
+        this.selectedLevelSlot = (this.selectedLevelSlot + 5) % 10;
       }
 
       if (this.input.wasKeyJustPressed('Enter') || this.input.wasKeyJustPressed('Space')) {
-        if (this.selectedLevelSlot <= this.unlockedLevelIndex && this.selectedLevelSlot < LEVELS.length) {
+        if (this.isLevelUnlocked(this.selectedLevelSlot)) {
           this.audio.playSound('click');
           this.loadLevel(this.selectedLevelSlot);
         }
@@ -230,7 +271,7 @@ export class GameEngine {
 
           if (mx >= x && mx <= x + cardW && my >= y && my <= y + cardH) {
             this.selectedLevelSlot = i;
-            if (i <= this.unlockedLevelIndex && i < LEVELS.length) {
+            if (this.isLevelUnlocked(i)) {
               this.audio.playSound('click');
               this.loadLevel(i);
             }
@@ -275,24 +316,84 @@ export class GameEngine {
         }
       }
 
+      let tunedThisFrame = false;
+      let wasThresholdMet = false;
+
       if (this.viaduct.lockedViaduct) {
+        const prevFreq = this.resonance.frequency;
+        const primaryBefore = this.resonance.getAllTargetStates()[0];
+        wasThresholdMet = Boolean(
+          primaryBefore &&
+            primaryBefore.pathValid &&
+            primaryBefore.resonanceStrength >= primaryBefore.activationThreshold
+        );
+
+        // Primary control: Dial drag interaction (dial center: 86, 106, radius: 60)
+        const mx = this.input.mouse.x;
+        const my = this.input.mouse.y;
+        const distToDial = Math.hypot(mx - 86, my - 106);
+
+        if (this.input.mouse.justPressed && distToDial <= 60) {
+          this._isDraggingDial = true;
+          this._lastDialDragY = my;
+        }
+        if (this._isDraggingDial) {
+          if (this.input.mouse.isDown) {
+            const dy = this._lastDialDragY - my;
+            if (Math.abs(dy) > 0) {
+              this.resonance.tuneSmooth(dy * 0.75);
+              this._lastDialDragY = my;
+            }
+          } else {
+            this._isDraggingDial = false;
+          }
+        }
+
+        // Mouse wheel: small controlled adjustments (2 Hz per notch)
+        const wheel = this.input.getWheelDelta();
+        if (wheel !== 0) {
+          this.resonance.tuneSmooth(-Math.sign(wheel) * 2);
+        }
+
+        // Keyboard Q/E: deliberate single-press steps (5 Hz, or 1 Hz with Shift)
+        const shift =
+          this.input.isKeyDown('ShiftLeft') || this.input.isKeyDown('ShiftRight');
+        const step = shift ? 1 : 5;
         if (this.input.wasKeyJustPressed('KeyQ')) {
-          this.resonance.tune(-1);
-          this.audio.playSound('aim');
+          this.resonance.tuneSmooth(-step);
         } else if (this.input.wasKeyJustPressed('KeyE')) {
-          this.resonance.tune(1);
-          this.audio.playSound('aim');
+          this.resonance.tuneSmooth(step);
+        }
+
+        tunedThisFrame = this.resonance.frequency !== prevFreq;
+      } else {
+        this._isDraggingDial = false;
+      }
+
+      this.resonance.evaluateNetwork(
+        this.currentLevel,
+        Boolean(this.viaduct.lockedViaduct),
+        this.tension,
+        dt
+      );
+
+      if (tunedThisFrame) {
+        const primaryAfter = this.resonance.getAllTargetStates()[0];
+        if (primaryAfter) {
+          const isThresholdMet =
+            primaryAfter.pathValid &&
+            primaryAfter.resonanceStrength >= primaryAfter.activationThreshold;
+          if (!wasThresholdMet && isThresholdMet) {
+            this.audio.playSound('resonance');
+          } else {
+            this.audio.playTuningCue(primaryAfter.resonanceStrength);
+          }
         }
       }
 
-      const pathStates = {};
-      for (const node of this.currentLevel.nodes) {
-        const connected = this.viaduct.lockedViaduct?.nodeId === node.id;
-        pathStates[node.id] = { valid: connected, attenuation: 1 };
-      }
-      this.resonance.update(pathStates, dt);
-
       if (this.resonance.areAllTargetsActivated()) {
+        this._levelLegitimatelyCompleted = true;
+        this._unlockNextLevelOnCompletion();
         this.audio.playSound('complete');
         this.state = GameState.LEVEL_COMPLETE;
         return;
@@ -325,8 +426,12 @@ export class GameEngine {
     }
 
     if (this.state === GameState.PAUSED) {
+      this._isDraggingDial = false;
       if (pausePressed) {
         this.state = GameState.PLAYING;
+      } else if (this.input.wasKeyJustPressed('KeyM')) {
+        this.audio.playSound('click');
+        this.state = GameState.MENU;
       }
       return;
     }
@@ -336,14 +441,27 @@ export class GameEngine {
         this.resetLevel();
         return;
       }
+      if (this.input.wasKeyJustPressed('KeyM')) {
+        this.audio.playSound('click');
+        this.state = GameState.MENU;
+        return;
+      }
 
-      const advancePressed =
-        this.input.wasKeyJustPressed('Enter') ||
-        this.input.wasKeyJustPressed('Space') ||
-        this.input.mouse.justPressed;
+      if (this._levelLegitimatelyCompleted && this.currentLevelIndex + 1 < LEVELS.length) {
+        const enterPressed = this.input.wasKeyJustPressed('Enter');
+        let buttonClicked = false;
 
-      if (advancePressed && this.currentLevelIndex + 1 < LEVELS.length) {
-        this.nextLevel();
+        if (this.input.mouse.justPressed) {
+          const mx = this.input.mouse.x;
+          const my = this.input.mouse.y;
+          // Dedicated NEXT LEVEL button bounds: (490..710, 398..444)
+          buttonClicked = mx >= 490 && mx <= 710 && my >= 398 && my <= 444;
+        }
+
+        if (enterPressed || buttonClicked) {
+          this.audio.playSound('click');
+          this.nextLevel();
+        }
       }
       return;
     }
@@ -351,6 +469,9 @@ export class GameEngine {
     if (this.state === GameState.GAME_OVER) {
       if (this.input.wasKeyJustPressed('KeyR')) {
         this.resetLevel();
+      } else if (this.input.wasKeyJustPressed('KeyM')) {
+        this.audio.playSound('click');
+        this.state = GameState.MENU;
       }
     }
   }
@@ -373,7 +494,8 @@ export class GameEngine {
         selectedLevelSlot: this.selectedLevelSlot,
         availableLevels: LEVELS.length,
       },
-      this.resonance
+      this.resonance,
+      this.elapsedTime
     );
   }
 }

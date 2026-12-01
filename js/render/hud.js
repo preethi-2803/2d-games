@@ -23,37 +23,146 @@ export class HudRenderer {
     const primary = targets[0];
     if (!primary) return;
 
-    ctx.save();
-    ctx.fillStyle = 'rgba(27, 20, 15, 0.85)';
-    ctx.strokeStyle = primary.isActivated ? '#fde047' : '#8c6239';
-    ctx.lineWidth = 2;
-    ctx.fillRect(x, y, 250, 62);
-    ctx.strokeRect(x, y, 250, 62);
+    const cx = x + 66;
+    const cy = y + 66;
+    const radius = 52;
+    const startAngle = Math.PI * 0.75;
+    const totalSweep = Math.PI * 1.5;
+    const freqToAngle = (f) =>
+      startAngle + ((f - rs.minFrequency) / (rs.maxFrequency - rs.minFrequency)) * totalSweep;
 
+    ctx.save();
+
+    // Outer brass bezel
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#5c4028';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = primary.isActivated ? '#fde047' : '#d4a259';
+    ctx.stroke();
+
+    // Dial face
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#1b140f';
+    ctx.fill();
+
+    // Tick marks (200 to 800 Hz every 50 Hz)
+    for (let f = rs.minFrequency; f <= rs.maxFrequency; f += 50) {
+      const a = freqToAngle(f);
+      const isMajor = f % 200 === 0;
+      const rIn = isMajor ? radius - 11 : radius - 7;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
+      ctx.lineTo(cx + Math.cos(a) * (radius - 2), cy + Math.sin(a) * (radius - 2));
+      ctx.strokeStyle = isMajor ? '#e8dcc4' : '#8c6239';
+      ctx.lineWidth = isMajor ? 2 : 1;
+      ctx.stroke();
+
+      if (isMajor) {
+        ctx.fillStyle = '#c89d66';
+        ctx.font = 'bold 9px "Segoe UI", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          `${f}`,
+          cx + Math.cos(a) * (radius - 20),
+          cy + Math.sin(a) * (radius - 20) + 3
+        );
+      }
+    }
+
+    // Target frequency marker
+    const targetAngle = freqToAngle(primary.targetFrequency);
+    ctx.beginPath();
+    ctx.arc(
+      cx + Math.cos(targetAngle) * (radius - 4),
+      cy + Math.sin(targetAngle) * (radius - 4),
+      4,
+      0,
+      Math.PI * 2
+    );
+    ctx.fillStyle = '#5eead4';
+    ctx.fill();
+
+    // Harmonic lock progress arc (outer rim)
+    if (primary.lockProgress > 0) {
+      ctx.beginPath();
+      ctx.arc(
+        cx,
+        cy,
+        radius + 4,
+        -Math.PI / 2,
+        -Math.PI / 2 + Math.PI * 2 * primary.lockProgress
+      );
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    // Current frequency needle
+    const curAngle = freqToAngle(rs.frequency);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(
+      cx + Math.cos(curAngle) * (radius - 12),
+      cy + Math.sin(curAngle) * (radius - 12)
+    );
+    ctx.strokeStyle = primary.isActivated ? '#fde047' : '#e8dcc4';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Center brass cap
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#d4a259';
+    ctx.fill();
+
+    // Side readout panel
+    const rx = cx + radius + 18;
     ctx.textAlign = 'left';
     ctx.fillStyle = '#e8dcc4';
-    ctx.font = 'bold 13px "Segoe UI", sans-serif';
-    ctx.fillText(`FREQ: ${rs.frequency} Hz  (Target: ${primary.targetFrequency} Hz)`, x + 10, y + 20);
+    ctx.font = 'bold 14px "Segoe UI", sans-serif';
+    ctx.fillText(`FREQ: ${Math.round(rs.frequency)} Hz`, rx, cy - 18);
 
-    // Resonance strength bar
-    const barW = 230;
-    const barH = 10;
+    ctx.fillStyle = '#5eead4';
+    ctx.font = 'bold 12px "Segoe UI", sans-serif';
+    ctx.fillText(`TARGET: ${primary.targetFrequency} Hz`, rx, cy + 2);
+
+    // Resonance strength bar with activation threshold marker
+    const barW = 130;
     ctx.fillStyle = '#120d0a';
-    ctx.fillRect(x + 10, y + 28, barW, barH);
+    ctx.fillRect(rx, cy + 12, barW, 8);
     ctx.fillStyle = primary.isActivated
       ? '#fde047'
-      : primary.isResonating
+      : primary.resonanceStrength >= primary.activationThreshold
         ? '#5eead4'
-        : '#f59e0b';
-    ctx.fillRect(x + 10, y + 28, barW * primary.resonanceStrength, barH);
+        : primary.isResonating
+          ? '#38bdf8'
+          : '#f59e0b';
+    ctx.fillRect(rx, cy + 12, barW * primary.resonanceStrength, 8);
 
-    ctx.fillStyle = viaductLocked ? '#5eead4' : '#c89d66';
+    // Threshold tick on bar
+    const threshX = rx + barW * primary.activationThreshold;
+    ctx.fillStyle = '#e8dcc4';
+    ctx.fillRect(threshX - 1, cy + 10, 2, 12);
+
+    const statusText = !viaductLocked
+      ? 'STEP 1: Aim & Fire (Click / Space)'
+      : !primary.pathValid
+        ? 'NO ACOUSTIC PATH (String Snapped?)'
+        : primary.pathAttenuation < primary.activationThreshold
+          ? `SIGNAL WEAK (${Math.round(primary.pathAttenuation * 100)}%) — Vent Tension!`
+          : primary.lockProgress > 0
+            ? `HOLD STEADY — LOCKING ${Math.round(primary.lockProgress * 100)}%`
+            : primary.isResonating
+              ? `STEP 2: Approaching (${Math.round(primary.mismatch)} Hz off)`
+              : `STEP 2: Tune Dial (Sig ${Math.round(primary.pathAttenuation * 100)}%)`;
+
+    ctx.fillStyle = primary.lockProgress > 0 ? '#fde047' : viaductLocked ? '#c89d66' : '#8c6239';
     ctx.font = '11px "Segoe UI", sans-serif';
-    ctx.fillText(
-      viaductLocked ? 'Q / E: Tune Frequency to Match Target' : 'Lock Viaduct First to Tune Resonance',
-      x + 10,
-      y + 53
-    );
+    ctx.fillText(statusText, rx, cy + 36);
+
     ctx.restore();
   }
 

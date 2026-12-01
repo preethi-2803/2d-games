@@ -5,12 +5,14 @@
  */
 
 export class WorkshopRenderer {
-  render(ctx, level, theodolite, viaduct = null, tension = null) {
+  render(ctx, level, theodolite, viaduct = null, tension = null, resonance = null, elapsedTime = 0) {
     this._drawBackground(ctx, level.worldWidth, level.worldHeight);
     this._drawChasm(ctx, level.chasm, level.worldHeight);
     this._drawBenches(ctx, level.benches);
+    this._drawAcousticLinks(ctx, resonance, elapsedTime);
+    this._drawSoundboards(ctx, level.soundboards, resonance);
     this._drawStrings(ctx, tension);
-    this._drawNodes(ctx, level.nodes, level.benches, viaduct);
+    this._drawNodes(ctx, level.nodes, level.benches, viaduct, resonance, elapsedTime);
     this._drawTheodolite(ctx, theodolite);
   }
 
@@ -90,6 +92,100 @@ export class WorkshopRenderer {
     }
   }
 
+  _drawAcousticLinks(ctx, resonance, elapsedTime) {
+    if (!resonance || !Array.isArray(resonance.acousticLinks)) return;
+
+    for (const link of resonance.acousticLinks) {
+      ctx.save();
+      if (!link.active || link.signal <= 0) {
+        // Clearly show disconnected / unpowered acoustic path
+        ctx.setLineDash([5, 7]);
+        ctx.strokeStyle = link.isSnapped
+          ? 'rgba(239, 68, 68, 0.28)'
+          : 'rgba(140, 98, 57, 0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(link.x1, link.y1);
+        ctx.lineTo(link.x2, link.y2);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
+      // Active acoustic wave propagation; amplitude & opacity show signal attenuation
+      const dx = link.x2 - link.x1;
+      const dy = link.y2 - link.y1;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const amp = 2 + link.signal * 7;
+      const alpha = 0.35 + link.signal * 0.55;
+
+      ctx.strokeStyle =
+        link.signal >= 0.85
+          ? `rgba(94, 234, 212, ${alpha})`
+          : `rgba(245, 158, 11, ${alpha})`;
+      ctx.lineWidth = 1.5 + link.signal * 1.5;
+      ctx.beginPath();
+      const steps = 32;
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const env = Math.sin(t * Math.PI);
+        const wave = Math.sin(t * Math.PI * 6 - elapsedTime * 12) * amp * env;
+        const px = link.x1 + dx * t + nx * wave;
+        const py = link.y1 + dy * t + ny * wave;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  _drawSoundboards(ctx, soundboards, resonance) {
+    if (!Array.isArray(soundboards) || soundboards.length === 0) return;
+
+    for (const sb of soundboards) {
+      const sig = resonance?.soundboardSignals?.get(sb.id) ?? 0;
+      const isDisabled = sb.enabled === false;
+      const isActive = !isDisabled && sig > 0;
+
+      ctx.save();
+      // Resonator body
+      ctx.fillStyle = isDisabled ? '#1b140f' : '#3a2819';
+      ctx.strokeStyle = isDisabled
+        ? '#5c4028'
+        : isActive
+          ? '#5eead4'
+          : '#d4a259';
+      ctx.lineWidth = isActive ? 3 : 2;
+      ctx.fillRect(sb.x, sb.y, sb.width, sb.height);
+      ctx.strokeRect(sb.x, sb.y, sb.width, sb.height);
+
+      // Angled acoustic reflector plate inside soundboard
+      ctx.beginPath();
+      ctx.moveTo(sb.x + 8, sb.y + sb.height - 8);
+      ctx.lineTo(sb.x + sb.width - 8, sb.y + 8);
+      ctx.strokeStyle = isDisabled
+        ? 'rgba(140, 98, 57, 0.35)'
+        : isActive
+          ? `rgba(253, 224, 71, ${0.4 + sig * 0.6})`
+          : '#c89d66';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = isDisabled ? '#7c6652' : '#e8dcc4';
+      ctx.font = 'bold 9px "Segoe UI", sans-serif';
+      ctx.fillText(
+        isDisabled ? 'OFFLINE' : isActive ? `${Math.round(sig * 100)}%` : 'BOARD',
+        sb.x + sb.width / 2,
+        sb.y + sb.height - 4
+      );
+      ctx.restore();
+    }
+  }
+
   _drawStrings(ctx, tension) {
     if (!tension || !tension.strings || tension.strings.length === 0) return;
 
@@ -139,9 +235,10 @@ export class WorkshopRenderer {
     }
   }
 
-  _drawNodes(ctx, nodes, benches, viaduct) {
+  _drawNodes(ctx, nodes, benches, viaduct, resonance = null, elapsedTime = 0) {
     for (const node of nodes) {
       const isLocked = viaduct?.lockedViaduct?.nodeId === node.id;
+      const targetState = resonance ? resonance.getTargetState(node.id) : null;
       const supportingBench = (benches || []).find(
         (b) => node.x >= b.x && node.x <= b.x + b.width
       );
@@ -152,6 +249,40 @@ export class WorkshopRenderer {
       // Mounting pedestal
       ctx.fillStyle = '#5c4028';
       ctx.fillRect(node.x - 6, pedestalTop, 12, pedestalHeight);
+
+      // Harmonic rings when connected to a locked viaduct
+      if (isLocked && targetState) {
+        const strength = targetState.resonanceStrength;
+        const pulse = (Math.sin(elapsedTime * (4 + strength * 6)) + 1) * 0.5;
+        const ringRadius = node.radius + 8 + (1 - strength) * 14 + pulse * 4;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, ringRadius, 0, Math.PI * 2);
+        ctx.strokeStyle =
+          strength >= targetState.activationThreshold
+            ? 'rgba(253, 224, 71, 0.85)'
+            : strength > 0
+              ? 'rgba(94, 234, 212, 0.65)'
+              : 'rgba(245, 158, 11, 0.4)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Lock-in progress arc around the node
+        if (targetState.lockProgress > 0) {
+          ctx.beginPath();
+          ctx.arc(
+            node.x,
+            node.y,
+            node.radius + 6,
+            -Math.PI / 2,
+            -Math.PI / 2 + Math.PI * 2 * targetState.lockProgress
+          );
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
 
       // Outer brass ring
       ctx.beginPath();

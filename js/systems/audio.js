@@ -11,6 +11,7 @@ export class AudioSystem {
     this.muted = false;
     this.volume = 0.6;
     this._noiseBuffer = null;
+    this._lastTuningCueAt = 0;
   }
 
   /**
@@ -109,6 +110,24 @@ export class AudioSystem {
       default:
         break;
     }
+  }
+
+  /**
+   * Plays a cooldown-gated pitch cue reflecting tuning accuracy (0..1).
+   * Prevents per-frame oscillator spam.
+   * @param {number} resonanceStrength
+   */
+  playTuningCue(resonanceStrength = 0) {
+    if (this.muted || !this.ctx || !this.masterGain || this.ctx.state !== 'running') {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    if (now - this._lastTuningCueAt < 0.09) return;
+    this._lastTuningCueAt = now;
+
+    const clamped = Math.max(0, Math.min(1, Number(resonanceStrength) || 0));
+    const freq = 260 + clamped * 260;
+    this._playTone(now, freq, freq, 0.055, clamped >= 0.85 ? 'sine' : 'triangle', 0.1);
   }
 
   _playTone(startTime, startFreq, endFreq, duration, type, peakGain) {

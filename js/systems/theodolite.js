@@ -1,8 +1,8 @@
 /**
  * TheodoliteSystem
  * Calculates and clamps the aiming angle from the active theodolite
- * toward the mouse cursor (with optional keyboard fine-adjustment),
- * and handles firing input.
+ * toward the mouse cursor (only when the mouse actually moves)
+ * or via keyboard A/D / Left/Right keys, and handles firing input.
  */
 
 export class TheodoliteSystem {
@@ -17,6 +17,8 @@ export class TheodoliteSystem {
     this.minAngle = this.config.minAngle ?? -Math.PI * 0.45;
     this.maxAngle = this.config.maxAngle ?? Math.PI * 0.25;
     this.angle = this.config.baseAngle ?? 0;
+    this._lastMouseX = null;
+    this._lastMouseY = null;
   }
 
   /**
@@ -28,16 +30,23 @@ export class TheodoliteSystem {
    */
   update(dt, input, canFire = true) {
     const axis = input.getHorizontalAxis();
+    const mouseMoved =
+      this._lastMouseX !== null &&
+      (input.mouse.x !== this._lastMouseX || input.mouse.y !== this._lastMouseY);
+
     if (axis !== 0) {
       const keyboardSpeed = 1.4; // rad/s
       this.angle += axis * keyboardSpeed * dt;
-    } else {
+    } else if (mouseMoved) {
       const dx = input.mouse.x - this.x;
       const dy = input.mouse.y - this.y;
       if (dx > 5 || Math.abs(dy) > 5) {
         this.angle = Math.atan2(dy, dx);
       }
     }
+
+    this._lastMouseX = input.mouse.x;
+    this._lastMouseY = input.mouse.y;
 
     this.angle = Math.max(this.minAngle, Math.min(this.maxAngle, this.angle));
 
