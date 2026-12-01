@@ -44,4 +44,43 @@ export const LEVELS = [
       },
     ],
   },
+  {
+    id: 2,
+    name: 'Bench 02 – Narrow Aperture',
+    worldWidth: 1200,
+    worldHeight: 700,
+    benches: [
+      { id: 'left-bench', x: 40, y: 470, width: 340, height: 190 },
+      { id: 'right-bench', x: 820, y: 430, width: 340, height: 230 },
+    ],
+    chasm: {
+      xStart: 380,
+      xEnd: 820,
+      yTop: 430,
+    },
+    theodolite: {
+      x: 320,
+      y: 446,
+      baseAngle: -0.1,
+      minAngle: -Math.PI * 0.34,
+      maxAngle: Math.PI * 0.14,
+    },
+    nodes: [
+      {
+        id: 'node-1',
+        x: 960,
+        y: 310,
+        radius: 14,
+      },
+    ],
+    strings: [
+      {
+        id: 'string-1',
+        x1: 770,
+        y1: 180,
+        x2: 770,
+        y2: 430,
+      },
+    ],
+  },
 ];
