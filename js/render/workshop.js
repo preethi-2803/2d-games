@@ -10,7 +10,7 @@ export class WorkshopRenderer {
     this._drawChasm(ctx, level.chasm, level.worldHeight);
     this._drawBenches(ctx, level.benches);
     this._drawStrings(ctx, tension);
-    this._drawNodes(ctx, level.nodes, viaduct);
+    this._drawNodes(ctx, level.nodes, level.benches, viaduct);
     this._drawTheodolite(ctx, theodolite);
   }
 
@@ -139,13 +139,19 @@ export class WorkshopRenderer {
     }
   }
 
-  _drawNodes(ctx, nodes, viaduct) {
+  _drawNodes(ctx, nodes, benches, viaduct) {
     for (const node of nodes) {
       const isLocked = viaduct?.lockedViaduct?.nodeId === node.id;
+      const supportingBench = (benches || []).find(
+        (b) => node.x >= b.x && node.x <= b.x + b.width
+      );
+      const baseY = supportingBench ? supportingBench.y : 470;
+      const pedestalTop = node.y + node.radius - 2;
+      const pedestalHeight = Math.max(0, baseY - pedestalTop);
 
       // Mounting pedestal
       ctx.fillStyle = '#5c4028';
-      ctx.fillRect(node.x - 6, node.y + node.radius - 2, 12, 470 - (node.y + node.radius - 2));
+      ctx.fillRect(node.x - 6, pedestalTop, 12, pedestalHeight);
 
       // Outer brass ring
       ctx.beginPath();
