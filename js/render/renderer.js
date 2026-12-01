@@ -5,13 +5,15 @@
  */
 
 import { WorkshopRenderer } from './workshop.js';
+import { HudRenderer } from './hud.js';
 
 export class Renderer {
   constructor() {
     this.workshopRenderer = new WorkshopRenderer();
+    this.hudRenderer = new HudRenderer();
   }
 
-  render(ctx, canvas, state, level, theodolite, viaduct, mouse) {
+  render(ctx, canvas, state, level, theodolite, viaduct, pressure, mouse) {
     this.workshopRenderer.render(ctx, level, theodolite, viaduct);
 
     if (!viaduct.lockedViaduct) {
@@ -21,6 +23,7 @@ export class Renderer {
     this._drawLockedViaduct(ctx, viaduct.lockedViaduct);
     this._drawActiveBeam(ctx, viaduct.activeBeam);
     this._drawMissFeedback(ctx, canvas.width, viaduct.missTimer);
+    this.hudRenderer.render(ctx, canvas.width, pressure);
     this._drawOverlay(ctx, canvas.width, canvas.height, state, level);
   }
 
@@ -137,6 +140,16 @@ export class Renderer {
       ctx.fillStyle = '#e8dcc4';
       ctx.font = '18px "Segoe UI", sans-serif';
       ctx.fillText('Press R to Restart Level', w / 2, h / 2 + 24);
+    } else if (state === 'GAME_OVER') {
+      ctx.fillStyle = 'rgba(20, 6, 6, 0.78)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ef4444';
+      ctx.font = 'bold 36px "Segoe UI", sans-serif';
+      ctx.fillText('BOILER OVERLOAD — GAME OVER', w / 2, h / 2 - 18);
+      ctx.fillStyle = '#e8dcc4';
+      ctx.font = '18px "Segoe UI", sans-serif';
+      ctx.fillText('Pressure exceeded critical redline. Press R to Restart', w / 2, h / 2 + 24);
     }
   }
 }

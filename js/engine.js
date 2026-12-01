@@ -1,13 +1,14 @@
 /**
  * GameEngine
  * Manages the requestAnimationFrame game loop, clamped delta time (max 0.05s),
- * game state machine (MENU, PLAYING, PAUSED, LEVEL_COMPLETE),
+ * game state machine (MENU, PLAYING, PAUSED, LEVEL_COMPLETE, GAME_OVER),
  * input coordination, and update/render lifecycle.
  */
 
 import { LEVELS } from './levels.js';
 import { TheodoliteSystem } from './systems/theodolite.js';
 import { ViaductSystem } from './systems/viaduct.js';
+import { PressureSystem } from './systems/pressure.js';
 import { Renderer } from './render/renderer.js';
 
 export const GameState = {
@@ -15,6 +16,7 @@ export const GameState = {
   PLAYING: 'PLAYING',
   PAUSED: 'PAUSED',
   LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+  GAME_OVER: 'GAME_OVER',
 };
 
 export class GameEngine {
@@ -35,6 +37,7 @@ export class GameEngine {
     this.currentLevel = LEVELS[0];
     this.theodolite = new TheodoliteSystem(this.currentLevel.theodolite);
     this.viaduct = new ViaductSystem(this.currentLevel);
+    this.pressure = new PressureSystem();
     this.renderer = new Renderer();
 
     this._loop = this._loop.bind(this);
@@ -57,6 +60,7 @@ export class GameEngine {
     this.elapsedTime = 0;
     this.theodolite.reset();
     this.viaduct.reset(this.currentLevel);
+    this.pressure.reset();
     this.state = GameState.PLAYING;
   }
 
@@ -101,10 +105,17 @@ export class GameEngine {
       const canFire = !this.viaduct.lockedViaduct;
       const fired = this.theodolite.update(dt, this.input, canFire);
       if (fired) {
+        this.pressure.onFire();
         const hit = this.viaduct.fire(this.theodolite);
         if (hit) {
           this.state = GameState.LEVEL_COMPLETE;
+          return;
         }
+      }
+
+      this.pressure.update(dt, Boolean(this.viaduct.activeBeam));
+      if (this.pressure.isOverloaded) {
+        this.state = GameState.GAME_OVER;
       }
       return;
     }
@@ -116,7 +127,7 @@ export class GameEngine {
       return;
     }
 
-    if (this.state === GameState.LEVEL_COMPLETE) {
+    if (this.state === GameState.LEVEL_COMPLETE || this.state === GameState.GAME_OVER) {
       if (this.input.wasKeyJustPressed('KeyR')) {
         this.resetLevel();
       }
@@ -131,6 +142,7 @@ export class GameEngine {
       this.currentLevel,
       this.theodolite,
       this.viaduct,
+      this.pressure,
       this.input.mouse
     );
   }

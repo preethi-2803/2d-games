@@ -1,10 +1,120 @@
 /**
  * HudRenderer
- * Responsibility: Renders in-canvas and UI feedback including the central
- * pressure gauge, critical redline warnings, string tension indicators,
- * level info, and player prompts.
+ * Draws the brass steampunk pressure gauge, percentage readout,
+ * normal/warning/critical states, and redline warning banner.
  */
 
 export class HudRenderer {
-  // Placeholder for Phase 3 implementation.
+  render(ctx, canvasWidth, pressureSystem) {
+    this._drawPressureGauge(ctx, canvasWidth - 110, 96, pressureSystem);
+    if (pressureSystem.isWarning && !pressureSystem.isOverloaded) {
+      this._drawWarningBanner(ctx, canvasWidth, pressureSystem);
+    }
+  }
+
+  _drawPressureGauge(ctx, cx, cy, ps) {
+    const radius = 56;
+    const pct = Math.round(ps.pressure);
+
+    ctx.save();
+
+    // Outer brass bezel
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius + 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#5c4028';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#d4a259';
+    ctx.stroke();
+
+    // Dial face
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.fillStyle = '#1b140f';
+    ctx.fill();
+
+    // Gauge arc range: 135 deg to 405 deg (270 deg sweep)
+    const startAngle = Math.PI * 0.75;
+    const totalSweep = Math.PI * 1.5;
+
+    // Background track
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius - 10, startAngle, startAngle + totalSweep);
+    ctx.strokeStyle = '#33261c';
+    ctx.lineWidth = 8;
+    ctx.stroke();
+
+    // Redline zone (85% - 100%)
+    const redStart = startAngle + totalSweep * 0.85;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius - 10, redStart, startAngle + totalSweep);
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
+    ctx.lineWidth = 8;
+    ctx.stroke();
+
+    // Active pressure arc
+    const fillRatio = Math.max(0, Math.min(1, ps.pressure / 100));
+    if (fillRatio > 0) {
+      let arcColor = '#5eead4'; // Normal
+      if (ps.isOverloaded || ps.getRedlineProgress() > 0.5) {
+        arcColor = '#ef4444'; // Critical
+      } else if (ps.isWarning) {
+        arcColor = '#f59e0b'; // Warning
+      }
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius - 10, startAngle, startAngle + totalSweep * fillRatio);
+      ctx.strokeStyle = arcColor;
+      ctx.lineWidth = 8;
+      ctx.stroke();
+    }
+
+    // Needle
+    const needleAngle = startAngle + totalSweep * fillRatio;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(
+      cx + Math.cos(needleAngle) * (radius - 16),
+      cy + Math.sin(needleAngle) * (radius - 16)
+    );
+    ctx.strokeStyle = '#e8dcc4';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Center cap
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#d4a259';
+    ctx.fill();
+
+    // Percentage readout
+    ctx.textAlign = 'center';
+    ctx.fillStyle = ps.isWarning ? '#fca5a5' : '#e8dcc4';
+    ctx.font = 'bold 15px "Segoe UI", sans-serif';
+    ctx.fillText(`${pct}%`, cx, cy + 28);
+
+    ctx.fillStyle = '#c89d66';
+    ctx.font = 'bold 11px "Segoe UI", sans-serif';
+    ctx.fillText('PRESSURE', cx, cy + 44);
+
+    ctx.restore();
+  }
+
+  _drawWarningBanner(ctx, canvasWidth, ps) {
+    const remaining = Math.max(
+      0,
+      ps.config.overloadDuration - ps.redlineTimer
+    ).toFixed(1);
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ef4444';
+    ctx.font = 'bold 18px "Segoe UI", sans-serif';
+    ctx.fillText(
+      `CRITICAL REDLINE (>85%) — VENTING REQUIRED (${remaining}s)`,
+      canvasWidth / 2,
+      48
+    );
+    ctx.restore();
+  }
 }
