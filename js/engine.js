@@ -10,6 +10,7 @@ import { TheodoliteSystem } from './systems/theodolite.js';
 import { ViaductSystem } from './systems/viaduct.js';
 import { PressureSystem } from './systems/pressure.js';
 import { TensionSystem } from './systems/tension.js';
+import { AudioSystem } from './systems/audio.js';
 import { Renderer } from './render/renderer.js';
 
 export const GameState = {
@@ -47,7 +48,11 @@ export class GameEngine {
     this.viaduct = new ViaductSystem(this.currentLevel);
     this.pressure = new PressureSystem();
     this.tension = new TensionSystem(this.currentLevel);
+    this.audio = new AudioSystem();
     this.renderer = new Renderer();
+
+    this._audioInitialized = false;
+    this._aimSoundCooldown = 0;
 
     this._loop = this._loop.bind(this);
   }
@@ -84,6 +89,7 @@ export class GameEngine {
     this.viaduct.reset(this.currentLevel);
     this.pressure.reset();
     this.tension.reset(this.currentLevel);
+    this._aimSoundCooldown = 0;
     this.state = GameState.PLAYING;
     return true;
   }
@@ -113,6 +119,7 @@ export class GameEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+    this.audio.destroy();
   }
 
   resetLevel() {
@@ -132,6 +139,11 @@ export class GameEngine {
   }
 
   update(dt) {
+    if (!this._audioInitialized && (this.input.mouse.justPressed || this.input.justPressedKeys.size > 0)) {
+      this._audioInitialized = true;
+      this.audio.init();
+    }
+
     const pausePressed =
       this.input.wasKeyJustPressed('KeyP') ||
       this.input.wasKeyJustPressed('Escape');
@@ -148,15 +160,18 @@ export class GameEngine {
         const my = this.input.mouse.y;
         // Level Select button bounds: centered at (600, 425), 220x44
         if (mx >= 490 && mx <= 710 && my >= 403 && my <= 447) {
+          this.audio.playSound('click');
           this.selectedLevelSlot = this.currentLevelIndex;
           this.state = GameState.LEVEL_SELECT;
           return;
         }
+        this.audio.playSound('click');
         this.state = GameState.PLAYING;
         return;
       }
 
       if (this.input.wasKeyJustPressed('Space')) {
+        this.audio.playSound('click');
         this.state = GameState.PLAYING;
       }
       return;
@@ -164,18 +179,22 @@ export class GameEngine {
 
     if (this.state === GameState.LEVEL_SELECT) {
       if (this.input.wasKeyJustPressed('Escape') || this.input.wasKeyJustPressed('KeyB')) {
+        this.audio.playSound('click');
         this.state = GameState.MENU;
         return;
       }
 
       if (this.input.wasKeyJustPressed('ArrowRight') || this.input.wasKeyJustPressed('KeyD')) {
+        this.audio.playSound('click');
         this.selectedLevelSlot = (this.selectedLevelSlot + 1) % 10;
       } else if (this.input.wasKeyJustPressed('ArrowLeft') || this.input.wasKeyJustPressed('KeyA')) {
+        this.audio.playSound('click');
         this.selectedLevelSlot = (this.selectedLevelSlot + 9) % 10;
       }
 
       if (this.input.wasKeyJustPressed('Enter') || this.input.wasKeyJustPressed('Space')) {
         if (this.selectedLevelSlot <= this.unlockedLevelIndex && this.selectedLevelSlot < LEVELS.length) {
+          this.audio.playSound('click');
           this.loadLevel(this.selectedLevelSlot);
         }
         return;
@@ -187,6 +206,7 @@ export class GameEngine {
 
         // Back button bounds: centered at (600, 560), 180x42
         if (mx >= 510 && mx <= 690 && my >= 539 && my <= 581) {
+          this.audio.playSound('click');
           this.state = GameState.MENU;
           return;
         }
@@ -208,6 +228,7 @@ export class GameEngine {
           if (mx >= x && mx <= x + cardW && my >= y && my <= y + cardH) {
             this.selectedLevelSlot = i;
             if (i <= this.unlockedLevelIndex && i < LEVELS.length) {
+              this.audio.playSound('click');
               this.loadLevel(i);
             }
             return;
@@ -230,21 +251,50 @@ export class GameEngine {
 
       this.elapsedTime += dt;
       this.viaduct.update(dt);
+      if (this._aimSoundCooldown > 0) {
+        this._aimSoundCooldown = Math.max(0, this._aimSoundCooldown - dt);
+      }
 
+      const prevAngle = this.theodolite.angle;
       const canFire = !this.viaduct.lockedViaduct;
       const fired = this.theodolite.update(dt, this.input, canFire);
+      if (Math.abs(this.theodolite.angle - prevAngle) > 0.03 && this._aimSoundCooldown <= 0) {
+        this.audio.playSound('aim');
+        this._aimSoundCooldown = 0.09;
+      }
+
       if (fired) {
+        this.audio.playSound('fire');
         this.pressure.onFire();
         const hit = this.viaduct.fire(this.theodolite, this.tension);
         if (hit) {
+          this.audio.playSound('complete');
           this.state = GameState.LEVEL_COMPLETE;
           return;
         }
       }
 
+      const wasWarning = this.pressure.isWarning;
       this.pressure.update(dt, Boolean(this.viaduct.activeBeam));
+      if (wasWarning && !this.pressure.isWarning) {
+        this.audio.playSound('vent');
+      }
+
+      const wasBlocking = this.tension.isBlocking();
+      const wasSnapped = this.tension.strings.some((s) => s.isSnapped);
       this.tension.update(dt, this.pressure);
+      const nowBlocking = this.tension.isBlocking();
+      const nowSnapped = this.tension.strings.some((s) => s.isSnapped);
+
+      if (!wasBlocking && nowBlocking) {
+        this.audio.playSound('vibration');
+      }
+      if (!wasSnapped && nowSnapped) {
+        this.audio.playSound('snap');
+      }
+
       if (this.pressure.isOverloaded) {
+        this.audio.playSound('gameover');
         this.state = GameState.GAME_OVER;
       }
       return;
