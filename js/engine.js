@@ -20,6 +20,8 @@ export const GameState = {
   GAME_OVER: 'GAME_OVER',
 };
 
+const STORAGE_KEY = 'g1465_luthier_theodolite_unlocked';
+
 export class GameEngine {
   /**
    * @param {HTMLCanvasElement} canvas
@@ -35,7 +37,10 @@ export class GameEngine {
     this.rafId = null;
     this.elapsedTime = 0;
 
-    this.currentLevel = LEVELS[0];
+    this.currentLevelIndex = 0;
+    this.unlockedLevelIndex = this._loadUnlockedProgress();
+    this.currentLevel = LEVELS[this.currentLevelIndex];
+
     this.theodolite = new TheodoliteSystem(this.currentLevel.theodolite);
     this.viaduct = new ViaductSystem(this.currentLevel);
     this.pressure = new PressureSystem();
@@ -43,6 +48,56 @@ export class GameEngine {
     this.renderer = new Renderer();
 
     this._loop = this._loop.bind(this);
+  }
+
+  _loadUnlockedProgress() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const parsed = raw !== null ? parseInt(raw, 10) : 0;
+      if (Number.isNaN(parsed) || parsed < 0) return 0;
+      return Math.min(parsed, Math.max(0, LEVELS.length - 1));
+    } catch {
+      return 0;
+    }
+  }
+
+  _saveUnlockedProgress() {
+    try {
+      localStorage.setItem(STORAGE_KEY, String(this.unlockedLevelIndex));
+    } catch {
+      // Ignore storage errors (e.g. private browsing or quota exceeded)
+    }
+  }
+
+  loadLevel(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= LEVELS.length) {
+      return false;
+    }
+
+    this.currentLevelIndex = index;
+    this.currentLevel = LEVELS[index];
+    this.elapsedTime = 0;
+
+    this.theodolite = new TheodoliteSystem(this.currentLevel.theodolite);
+    this.viaduct.reset(this.currentLevel);
+    this.pressure.reset();
+    this.tension.reset(this.currentLevel);
+    this.state = GameState.PLAYING;
+    return true;
+  }
+
+  nextLevel() {
+    const nextIndex = this.currentLevelIndex + 1;
+    if (nextIndex >= LEVELS.length) {
+      return false;
+    }
+
+    if (nextIndex > this.unlockedLevelIndex) {
+      this.unlockedLevelIndex = nextIndex;
+      this._saveUnlockedProgress();
+    }
+
+    return this.loadLevel(nextIndex);
   }
 
   start() {
@@ -59,12 +114,7 @@ export class GameEngine {
   }
 
   resetLevel() {
-    this.elapsedTime = 0;
-    this.theodolite.reset();
-    this.viaduct.reset(this.currentLevel);
-    this.pressure.reset();
-    this.tension.reset(this.currentLevel);
-    this.state = GameState.PLAYING;
+    this.loadLevel(this.currentLevelIndex);
   }
 
   _loop(timestamp) {
