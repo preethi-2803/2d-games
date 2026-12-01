@@ -13,7 +13,7 @@ export class Renderer {
     this.hudRenderer = new HudRenderer();
   }
 
-  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse) {
+  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse, hasNextLevel = false) {
     this.workshopRenderer.render(ctx, level, theodolite, viaduct, tension);
 
     if (!viaduct.lockedViaduct) {
@@ -24,7 +24,7 @@ export class Renderer {
     this._drawActiveBeam(ctx, viaduct.activeBeam);
     this._drawMissFeedback(ctx, canvas.width, viaduct.missTimer, viaduct.missReason);
     this.hudRenderer.render(ctx, canvas.width, pressure, tension);
-    this._drawOverlay(ctx, canvas.width, canvas.height, state, level);
+    this._drawOverlay(ctx, canvas.width, canvas.height, state, level, hasNextLevel);
   }
 
   _drawAimingSightline(ctx, theodolite, mouse) {
@@ -104,7 +104,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawOverlay(ctx, w, h, state, level) {
+  _drawOverlay(ctx, w, h, state, level, hasNextLevel = false) {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#c89d66';
     ctx.font = 'bold 16px "Segoe UI", sans-serif';
@@ -136,10 +136,17 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fde047';
       ctx.font = 'bold 34px "Segoe UI", sans-serif';
-      ctx.fillText('VIADUCT LOCKED — LEVEL COMPLETE', w / 2, h / 2 - 18);
-      ctx.fillStyle = '#e8dcc4';
-      ctx.font = '18px "Segoe UI", sans-serif';
-      ctx.fillText('Press R to Restart Level', w / 2, h / 2 + 24);
+      if (hasNextLevel) {
+        ctx.fillText('VIADUCT LOCKED — LEVEL COMPLETE', w / 2, h / 2 - 18);
+        ctx.fillStyle = '#e8dcc4';
+        ctx.font = '18px "Segoe UI", sans-serif';
+        ctx.fillText('Press ENTER, SPACE or Click for Next Level  |  R to Replay', w / 2, h / 2 + 24);
+      } else {
+        ctx.fillText('WORKSHOP MASTERED — GAME COMPLETED', w / 2, h / 2 - 18);
+        ctx.fillStyle = '#e8dcc4';
+        ctx.font = '18px "Segoe UI", sans-serif';
+        ctx.fillText('All available levels complete! Press R to Replay', w / 2, h / 2 + 24);
+      }
     } else if (state === 'GAME_OVER') {
       ctx.fillStyle = 'rgba(20, 6, 6, 0.78)';
       ctx.fillRect(0, 0, w, h);

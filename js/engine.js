@@ -181,7 +181,24 @@ export class GameEngine {
       return;
     }
 
-    if (this.state === GameState.LEVEL_COMPLETE || this.state === GameState.GAME_OVER) {
+    if (this.state === GameState.LEVEL_COMPLETE) {
+      if (this.input.wasKeyJustPressed('KeyR')) {
+        this.resetLevel();
+        return;
+      }
+
+      const advancePressed =
+        this.input.wasKeyJustPressed('Enter') ||
+        this.input.wasKeyJustPressed('Space') ||
+        this.input.mouse.justPressed;
+
+      if (advancePressed && this.currentLevelIndex + 1 < LEVELS.length) {
+        this.nextLevel();
+      }
+      return;
+    }
+
+    if (this.state === GameState.GAME_OVER) {
       if (this.input.wasKeyJustPressed('KeyR')) {
         this.resetLevel();
       }
@@ -189,6 +206,7 @@ export class GameEngine {
   }
 
   render() {
+    const hasNextLevel = this.currentLevelIndex + 1 < LEVELS.length;
     this.renderer.render(
       this.ctx,
       this.canvas,
@@ -198,7 +216,8 @@ export class GameEngine {
       this.viaduct,
       this.pressure,
       this.tension,
-      this.input.mouse
+      this.input.mouse,
+      hasNextLevel
     );
   }
 }
