@@ -1,7 +1,10 @@
 /**
  * Entry point for G1465 – Luthier Theodolite.
- * Initializes the canvas and bootstraps the game engine once the DOM is ready.
+ * Initializes the canvas, input handler, and game engine, then starts the loop.
  */
+
+import { InputHandler } from './input.js';
+import { GameEngine } from './engine.js';
 
 window.addEventListener('DOMContentLoaded', () => {
   const canvas = document.getElementById('game-canvas');
@@ -10,6 +13,7 @@ window.addEventListener('DOMContentLoaded', () => {
     return;
   }
 
-  // Engine initialization will be wired here in Phase 3.
-  console.log('Luthier Theodolite initialized.');
+  const input = new InputHandler(canvas);
+  const engine = new GameEngine(canvas, input);
+  engine.start();
 });
