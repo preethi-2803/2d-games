@@ -1,18 +1,20 @@
 /**
  * GameEngine
  * Manages the requestAnimationFrame game loop, clamped delta time (max 0.05s),
- * game state machine (MENU, PLAYING, PAUSED), input coordination,
- * and update/render lifecycle.
+ * game state machine (MENU, PLAYING, PAUSED, LEVEL_COMPLETE),
+ * input coordination, and update/render lifecycle.
  */
 
 import { LEVELS } from './levels.js';
 import { TheodoliteSystem } from './systems/theodolite.js';
+import { ViaductSystem } from './systems/viaduct.js';
 import { Renderer } from './render/renderer.js';
 
 export const GameState = {
   MENU: 'MENU',
   PLAYING: 'PLAYING',
   PAUSED: 'PAUSED',
+  LEVEL_COMPLETE: 'LEVEL_COMPLETE',
 };
 
 export class GameEngine {
@@ -32,6 +34,7 @@ export class GameEngine {
 
     this.currentLevel = LEVELS[0];
     this.theodolite = new TheodoliteSystem(this.currentLevel.theodolite);
+    this.viaduct = new ViaductSystem(this.currentLevel);
     this.renderer = new Renderer();
 
     this._loop = this._loop.bind(this);
@@ -48,6 +51,13 @@ export class GameEngine {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }
+  }
+
+  resetLevel() {
+    this.elapsedTime = 0;
+    this.theodolite.reset();
+    this.viaduct.reset(this.currentLevel);
+    this.state = GameState.PLAYING;
   }
 
   _loop(timestamp) {
@@ -79,14 +89,36 @@ export class GameEngine {
         this.state = GameState.PAUSED;
         return;
       }
+
+      if (this.input.wasKeyJustPressed('KeyR')) {
+        this.resetLevel();
+        return;
+      }
+
       this.elapsedTime += dt;
-      this.theodolite.update(dt, this.input);
+      this.viaduct.update(dt);
+
+      const canFire = !this.viaduct.lockedViaduct;
+      const fired = this.theodolite.update(dt, this.input, canFire);
+      if (fired) {
+        const hit = this.viaduct.fire(this.theodolite);
+        if (hit) {
+          this.state = GameState.LEVEL_COMPLETE;
+        }
+      }
       return;
     }
 
     if (this.state === GameState.PAUSED) {
       if (pausePressed) {
         this.state = GameState.PLAYING;
+      }
+      return;
+    }
+
+    if (this.state === GameState.LEVEL_COMPLETE) {
+      if (this.input.wasKeyJustPressed('KeyR')) {
+        this.resetLevel();
       }
     }
   }
@@ -98,6 +130,7 @@ export class GameEngine {
       this.state,
       this.currentLevel,
       this.theodolite,
+      this.viaduct,
       this.input.mouse
     );
   }

@@ -1,7 +1,7 @@
 /**
  * Renderer
  * Coordinates Canvas rendering for the workshop, aiming reticle/sightline,
- * and state overlays.
+ * laser beam, locked viaduct, miss feedback, and state overlays.
  */
 
 import { WorkshopRenderer } from './workshop.js';
@@ -11,9 +11,16 @@ export class Renderer {
     this.workshopRenderer = new WorkshopRenderer();
   }
 
-  render(ctx, canvas, state, level, theodolite, mouse) {
-    this.workshopRenderer.render(ctx, level, theodolite);
-    this._drawAimingSightline(ctx, theodolite, mouse);
+  render(ctx, canvas, state, level, theodolite, viaduct, mouse) {
+    this.workshopRenderer.render(ctx, level, theodolite, viaduct);
+
+    if (!viaduct.lockedViaduct) {
+      this._drawAimingSightline(ctx, theodolite, mouse);
+    }
+
+    this._drawLockedViaduct(ctx, viaduct.lockedViaduct);
+    this._drawActiveBeam(ctx, viaduct.activeBeam);
+    this._drawMissFeedback(ctx, canvas.width, viaduct.missTimer);
     this._drawOverlay(ctx, canvas.width, canvas.height, state, level);
   }
 
@@ -23,7 +30,6 @@ export class Renderer {
     const endX = theodolite.x + dir.x * sightLength;
     const endY = theodolite.y + dir.y * sightLength;
 
-    // Dashed brass/cyan sightline
     ctx.save();
     ctx.setLineDash([8, 8]);
     ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
@@ -34,7 +40,6 @@ export class Renderer {
     ctx.stroke();
     ctx.restore();
 
-    // Subtle scope reticle at mouse position
     if (mouse) {
       ctx.save();
       ctx.strokeStyle = 'rgba(212, 162, 89, 0.75)';
@@ -50,8 +55,53 @@ export class Renderer {
     }
   }
 
+  _drawLockedViaduct(ctx, locked) {
+    if (!locked) return;
+
+    ctx.save();
+    // Outer brass/amber glow
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.35)';
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.moveTo(locked.x1, locked.y1);
+    ctx.lineTo(locked.x2, locked.y2);
+    ctx.stroke();
+
+    // Solid laser viaduct core
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(locked.x1, locked.y1);
+    ctx.lineTo(locked.x2, locked.y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawActiveBeam(ctx, beam) {
+    if (!beam) return;
+
+    ctx.save();
+    ctx.strokeStyle = beam.hit ? '#5eead4' : '#f87171';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(beam.x1, beam.y1);
+    ctx.lineTo(beam.x2, beam.y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawMissFeedback(ctx, width, missTimer) {
+    if (missTimer <= 0) return;
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = `rgba(248, 113, 113, ${Math.min(1, missTimer * 1.5)})`;
+    ctx.font = 'bold 18px "Segoe UI", sans-serif';
+    ctx.fillText('ALIGNMENT MISSED — Adjust Aim & Retry', width / 2, 72);
+    ctx.restore();
+  }
+
   _drawOverlay(ctx, w, h, state, level) {
-    // Top-left level label during PLAYING
     ctx.textAlign = 'left';
     ctx.fillStyle = '#c89d66';
     ctx.font = 'bold 16px "Segoe UI", sans-serif';
@@ -77,6 +127,16 @@ export class Renderer {
       ctx.fillStyle = '#c89d66';
       ctx.font = '18px "Segoe UI", sans-serif';
       ctx.fillText('Press P or ESC to Resume', w / 2, h / 2 + 26);
+    } else if (state === 'LEVEL_COMPLETE') {
+      ctx.fillStyle = 'rgba(12, 9, 6, 0.68)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 34px "Segoe UI", sans-serif';
+      ctx.fillText('VIADUCT LOCKED — LEVEL COMPLETE', w / 2, h / 2 - 18);
+      ctx.fillStyle = '#e8dcc4';
+      ctx.font = '18px "Segoe UI", sans-serif';
+      ctx.fillText('Press R to Restart Level', w / 2, h / 2 + 24);
     }
   }
 }

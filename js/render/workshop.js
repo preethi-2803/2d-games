@@ -5,11 +5,11 @@
  */
 
 export class WorkshopRenderer {
-  render(ctx, level, theodolite) {
+  render(ctx, level, theodolite, viaduct = null) {
     this._drawBackground(ctx, level.worldWidth, level.worldHeight);
     this._drawChasm(ctx, level.chasm, level.worldHeight);
     this._drawBenches(ctx, level.benches);
-    this._drawNodes(ctx, level.nodes);
+    this._drawNodes(ctx, level.nodes, viaduct);
     this._drawTheodolite(ctx, theodolite);
   }
 
@@ -89,8 +89,10 @@ export class WorkshopRenderer {
     }
   }
 
-  _drawNodes(ctx, nodes) {
+  _drawNodes(ctx, nodes, viaduct) {
     for (const node of nodes) {
+      const isLocked = viaduct?.lockedViaduct?.nodeId === node.id;
+
       // Mounting pedestal
       ctx.fillStyle = '#5c4028';
       ctx.fillRect(node.x - 6, node.y + node.radius - 2, 12, 470 - (node.y + node.radius - 2));
@@ -101,13 +103,13 @@ export class WorkshopRenderer {
       ctx.fillStyle = '#3b2b1d';
       ctx.fill();
       ctx.lineWidth = 4;
-      ctx.strokeStyle = '#d4a259';
+      ctx.strokeStyle = isLocked ? '#fbbf24' : '#d4a259';
       ctx.stroke();
 
       // Inner acoustic core
       ctx.beginPath();
       ctx.arc(node.x, node.y, node.radius * 0.45, 0, Math.PI * 2);
-      ctx.fillStyle = '#5eead4';
+      ctx.fillStyle = isLocked ? '#fde047' : '#5eead4';
       ctx.fill();
     }
   }
