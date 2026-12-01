@@ -1,0 +1,37 @@
+/* Basic CSS Reset */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  background-color: #16120e;
+  color: #e8dcc4;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+#game-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #8c6239;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7);
+}
+
+#game-canvas {
+  display: block;
+  background-color: #211a14;
+  max-width: 100vw;
+  max-height: 100vh;
+}
