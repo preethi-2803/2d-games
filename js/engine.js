@@ -9,6 +9,7 @@ import { LEVELS } from './levels.js';
 import { TheodoliteSystem } from './systems/theodolite.js';
 import { ViaductSystem } from './systems/viaduct.js';
 import { PressureSystem } from './systems/pressure.js';
+import { TensionSystem } from './systems/tension.js';
 import { Renderer } from './render/renderer.js';
 
 export const GameState = {
@@ -38,6 +39,7 @@ export class GameEngine {
     this.theodolite = new TheodoliteSystem(this.currentLevel.theodolite);
     this.viaduct = new ViaductSystem(this.currentLevel);
     this.pressure = new PressureSystem();
+    this.tension = new TensionSystem(this.currentLevel);
     this.renderer = new Renderer();
 
     this._loop = this._loop.bind(this);
@@ -61,6 +63,7 @@ export class GameEngine {
     this.theodolite.reset();
     this.viaduct.reset(this.currentLevel);
     this.pressure.reset();
+    this.tension.reset(this.currentLevel);
     this.state = GameState.PLAYING;
   }
 
@@ -106,7 +109,7 @@ export class GameEngine {
       const fired = this.theodolite.update(dt, this.input, canFire);
       if (fired) {
         this.pressure.onFire();
-        const hit = this.viaduct.fire(this.theodolite);
+        const hit = this.viaduct.fire(this.theodolite, this.tension);
         if (hit) {
           this.state = GameState.LEVEL_COMPLETE;
           return;
@@ -114,6 +117,7 @@ export class GameEngine {
       }
 
       this.pressure.update(dt, Boolean(this.viaduct.activeBeam));
+      this.tension.update(dt, this.pressure);
       if (this.pressure.isOverloaded) {
         this.state = GameState.GAME_OVER;
       }
@@ -143,6 +147,7 @@ export class GameEngine {
       this.theodolite,
       this.viaduct,
       this.pressure,
+      this.tension,
       this.input.mouse
     );
   }

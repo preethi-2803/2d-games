@@ -34,5 +34,14 @@ export const LEVELS = [
         radius: 18,
       },
     ],
+    strings: [
+      {
+        id: 'string-1',
+        x1: 600,
+        y1: 240,
+        x2: 600,
+        y2: 470,
+      },
+    ],
   },
 ];

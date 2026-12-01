@@ -5,11 +5,43 @@
  */
 
 export class HudRenderer {
-  render(ctx, canvasWidth, pressureSystem) {
+  render(ctx, canvasWidth, pressureSystem, tensionSystem = null) {
     this._drawPressureGauge(ctx, canvasWidth - 110, 96, pressureSystem);
+    if (tensionSystem) {
+      this._drawTensionGauge(ctx, canvasWidth - 190, 178, tensionSystem);
+    }
     if (pressureSystem.isWarning && !pressureSystem.isOverloaded) {
       this._drawWarningBanner(ctx, canvasWidth, pressureSystem);
     }
+  }
+
+  _drawTensionGauge(ctx, x, y, ts) {
+    const w = 160;
+    const h = 14;
+    const pct = Math.round(ts.tension);
+
+    let barColor = '#5eead4';
+    if (ts.isBlocking()) {
+      barColor = '#ef4444';
+    } else if (ts.tension >= 45) {
+      barColor = '#f59e0b';
+    }
+
+    ctx.save();
+    ctx.fillStyle = '#1b140f';
+    ctx.strokeStyle = '#8c6239';
+    ctx.lineWidth = 2;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeRect(x, y, w, h);
+
+    ctx.fillStyle = barColor;
+    ctx.fillRect(x + 2, y + 2, ((w - 4) * Math.min(100, ts.tension)) / 100, h - 4);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#c89d66';
+    ctx.font = 'bold 11px "Segoe UI", sans-serif';
+    ctx.fillText(`TENSION: ${pct}%${ts.isBlocking() ? ' (BLOCKING)' : ''}`, x, y - 5);
+    ctx.restore();
   }
 
   _drawPressureGauge(ctx, cx, cy, ps) {

@@ -10,6 +10,7 @@ export class ViaductSystem {
     this.lockedViaduct = null;
     this.activeBeam = null;
     this.missTimer = 0;
+    this.missReason = '';
   }
 
   reset(level) {
@@ -17,6 +18,7 @@ export class ViaductSystem {
     this.lockedViaduct = null;
     this.activeBeam = null;
     this.missTimer = 0;
+    this.missReason = '';
   }
 
   update(dt) {
@@ -32,10 +34,12 @@ export class ViaductSystem {
   }
 
   /**
-   * Fires a straight ray from the theodolite and checks for node/bench hits.
+   * Fires a straight ray from the theodolite and checks for node/bench/string hits.
+   * @param {import('./theodolite.js').TheodoliteSystem} theodolite
+   * @param {import('./tension.js').TensionSystem|null} tensionSystem
    * @returns {boolean} true if a viaduct was locked
    */
-  fire(theodolite) {
+  fire(theodolite, tensionSystem = null) {
     if (this.lockedViaduct) return false;
 
     const dir = theodolite.getDirection();
@@ -45,10 +49,11 @@ export class ViaductSystem {
 
     let closestDist = maxDist;
     let hitNode = null;
+    let blockedByString = false;
 
     // 1. Check ray-circle intersection against target nodes (with slight tolerance)
     for (const node of this.level.nodes) {
-      const hitRadius = node.radius + 6; // alignment tolerance
+      const hitRadius = node.radius + 6;
       const dist = this._rayCircleIntersect(ox, oy, dir.x, dir.y, node.x, node.y, hitRadius);
       if (dist !== null && dist < closestDist) {
         closestDist = dist;
@@ -70,7 +75,19 @@ export class ViaductSystem {
       );
       if (dist !== null && dist < closestDist) {
         closestDist = dist;
-        hitNode = null; // Bench blocked the ray before reaching a node
+        hitNode = null;
+      }
+    }
+
+    // 3. Check ray-segment intersection against active blocking strings (>70% tension)
+    if (tensionSystem) {
+      for (const seg of tensionSystem.getBlockingSegments()) {
+        const dist = this._raySegmentIntersect(ox, oy, dir.x, dir.y, seg.x1, seg.y1, seg.x2, seg.y2);
+        if (dist !== null && dist < closestDist) {
+          closestDist = dist;
+          hitNode = null;
+          blockedByString = true;
+        }
       }
     }
 
@@ -94,6 +111,7 @@ export class ViaductSystem {
         timer: 0.25,
       };
       this.missTimer = 0;
+      this.missReason = '';
       return true;
     }
 
@@ -105,8 +123,26 @@ export class ViaductSystem {
       hit: false,
       timer: 0.22,
     };
-    this.missTimer = 0.7;
+    this.missTimer = 0.85;
+    this.missReason = blockedByString
+      ? 'BEAM BLOCKED BY DISSONANT STRING (>70%)'
+      : 'ALIGNMENT MISSED — Adjust Aim & Retry';
     return false;
+  }
+
+  _raySegmentIntersect(ox, oy, dx, dy, x1, y1, x2, y2) {
+    const sx = x2 - x1;
+    const sy = y2 - y1;
+    const denom = dx * sy - dy * sx;
+    if (Math.abs(denom) < 1e-6) return null;
+
+    const qpx = x1 - ox;
+    const qpy = y1 - oy;
+    const t = (qpx * sy - qpy * sx) / denom;
+    const u = (qpx * dy - qpy * dx) / denom;
+
+    if (t > 0 && u >= 0 && u <= 1) return t;
+    return null;
   }
 
   _rayCircleIntersect(ox, oy, dx, dy, cx, cy, r) {

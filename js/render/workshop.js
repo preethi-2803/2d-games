@@ -5,10 +5,11 @@
  */
 
 export class WorkshopRenderer {
-  render(ctx, level, theodolite, viaduct = null) {
+  render(ctx, level, theodolite, viaduct = null, tension = null) {
     this._drawBackground(ctx, level.worldWidth, level.worldHeight);
     this._drawChasm(ctx, level.chasm, level.worldHeight);
     this._drawBenches(ctx, level.benches);
+    this._drawStrings(ctx, tension);
     this._drawNodes(ctx, level.nodes, viaduct);
     this._drawTheodolite(ctx, theodolite);
   }
@@ -86,6 +87,55 @@ export class WorkshopRenderer {
         ctx.arc(rx, bench.y + 6, 2, 0, Math.PI * 2);
         ctx.fill();
       }
+    }
+  }
+
+  _drawStrings(ctx, tension) {
+    if (!tension || !tension.strings || tension.strings.length === 0) return;
+
+    const t = tension.tension;
+    let color = '#5eead4'; // Calm (<45%)
+    if (t > tension.config.blockThreshold) {
+      color = '#ef4444'; // Critical (>70%, blocking)
+    } else if (t >= 45) {
+      color = '#f59e0b'; // Warning (45%-70%)
+    }
+
+    for (const s of tension.strings) {
+      if (s.isSnapped) {
+        // Draw faint dashed snapped indicator
+        ctx.save();
+        ctx.setLineDash([4, 6]);
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(s.x1, s.y1);
+        ctx.lineTo(s.x2, s.y2);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
+      // Anchor pins
+      ctx.fillStyle = '#d4a259';
+      ctx.beginPath();
+      ctx.arc(s.x1, s.y1, 4, 0, Math.PI * 2);
+      ctx.arc(s.x2, s.y2, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Vibrating string
+      const amp = (t / 100) * 6;
+      const midX = (s.x1 + s.x2) / 2 + Math.sin(tension.elapsed * 32) * amp;
+      const midY = (s.y1 + s.y2) / 2;
+
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = t > tension.config.blockThreshold ? 3 : 2;
+      ctx.beginPath();
+      ctx.moveTo(s.x1, s.y1);
+      ctx.quadraticCurveTo(midX, midY, s.x2, s.y2);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 

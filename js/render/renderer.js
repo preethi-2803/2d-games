@@ -13,8 +13,8 @@ export class Renderer {
     this.hudRenderer = new HudRenderer();
   }
 
-  render(ctx, canvas, state, level, theodolite, viaduct, pressure, mouse) {
-    this.workshopRenderer.render(ctx, level, theodolite, viaduct);
+  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse) {
+    this.workshopRenderer.render(ctx, level, theodolite, viaduct, tension);
 
     if (!viaduct.lockedViaduct) {
       this._drawAimingSightline(ctx, theodolite, mouse);
@@ -22,8 +22,8 @@ export class Renderer {
 
     this._drawLockedViaduct(ctx, viaduct.lockedViaduct);
     this._drawActiveBeam(ctx, viaduct.activeBeam);
-    this._drawMissFeedback(ctx, canvas.width, viaduct.missTimer);
-    this.hudRenderer.render(ctx, canvas.width, pressure);
+    this._drawMissFeedback(ctx, canvas.width, viaduct.missTimer, viaduct.missReason);
+    this.hudRenderer.render(ctx, canvas.width, pressure, tension);
     this._drawOverlay(ctx, canvas.width, canvas.height, state, level);
   }
 
@@ -93,14 +93,14 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawMissFeedback(ctx, width, missTimer) {
+  _drawMissFeedback(ctx, width, missTimer, missReason) {
     if (missTimer <= 0) return;
 
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = `rgba(248, 113, 113, ${Math.min(1, missTimer * 1.5)})`;
     ctx.font = 'bold 18px "Segoe UI", sans-serif';
-    ctx.fillText('ALIGNMENT MISSED — Adjust Aim & Retry', width / 2, 72);
+    ctx.fillText(missReason || 'ALIGNMENT MISSED — Adjust Aim & Retry', width / 2, 72);
     ctx.restore();
   }
 
