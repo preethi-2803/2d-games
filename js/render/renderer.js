@@ -13,7 +13,7 @@ export class Renderer {
     this.hudRenderer = new HudRenderer();
   }
 
-  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse, hasNextLevel = false, levelSelectInfo = null) {
+  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse, hasNextLevel = false, levelSelectInfo = null, resonance = null) {
     this.workshopRenderer.render(ctx, level, theodolite, viaduct, tension);
 
     if (!viaduct.lockedViaduct) {
@@ -23,7 +23,7 @@ export class Renderer {
     this._drawLockedViaduct(ctx, viaduct.lockedViaduct);
     this._drawActiveBeam(ctx, viaduct.activeBeam);
     this._drawMissFeedback(ctx, canvas.width, viaduct.missTimer, viaduct.missReason);
-    this.hudRenderer.render(ctx, canvas.width, pressure, tension);
+    this.hudRenderer.render(ctx, canvas.width, pressure, tension, resonance, Boolean(viaduct.lockedViaduct));
     this._drawOverlay(ctx, canvas.width, canvas.height, state, level, hasNextLevel, levelSelectInfo);
   }
 

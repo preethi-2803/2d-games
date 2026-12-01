@@ -10,6 +10,7 @@ export const LEVELS = [
     name: 'Bench 01 – Calibration Gap',
     worldWidth: 1200,
     worldHeight: 700,
+    initialFrequency: 320,
     benches: [
       { id: 'left-bench', x: 40, y: 470, width: 380, height: 190 },
       { id: 'right-bench', x: 780, y: 470, width: 380, height: 190 },
@@ -32,6 +33,9 @@ export const LEVELS = [
         x: 910,
         y: 390,
         radius: 18,
+        targetFrequency: 440,
+        tolerance: 20,
+        activationThreshold: 0.85,
       },
     ],
     strings: [
@@ -49,6 +53,7 @@ export const LEVELS = [
     name: 'Bench 02 – Narrow Aperture',
     worldWidth: 1200,
     worldHeight: 700,
+    initialFrequency: 320,
     benches: [
       { id: 'left-bench', x: 40, y: 470, width: 340, height: 190 },
       { id: 'right-bench', x: 820, y: 430, width: 340, height: 230 },
@@ -71,6 +76,9 @@ export const LEVELS = [
         x: 960,
         y: 310,
         radius: 14,
+        targetFrequency: 520,
+        tolerance: 15,
+        activationThreshold: 0.85,
       },
     ],
     strings: [

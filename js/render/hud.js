@@ -5,14 +5,56 @@
  */
 
 export class HudRenderer {
-  render(ctx, canvasWidth, pressureSystem, tensionSystem = null) {
+  render(ctx, canvasWidth, pressureSystem, tensionSystem = null, resonanceSystem = null, viaductLocked = false) {
     this._drawPressureGauge(ctx, canvasWidth - 110, 96, pressureSystem);
     if (tensionSystem) {
       this._drawTensionGauge(ctx, canvasWidth - 190, 178, tensionSystem);
     }
+    if (resonanceSystem) {
+      this._drawResonanceTuner(ctx, 20, 40, resonanceSystem, viaductLocked);
+    }
     if (pressureSystem.isWarning && !pressureSystem.isOverloaded) {
       this._drawWarningBanner(ctx, canvasWidth, pressureSystem);
     }
+  }
+
+  _drawResonanceTuner(ctx, x, y, rs, viaductLocked) {
+    const targets = rs.getAllTargetStates();
+    const primary = targets[0];
+    if (!primary) return;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(27, 20, 15, 0.85)';
+    ctx.strokeStyle = primary.isActivated ? '#fde047' : '#8c6239';
+    ctx.lineWidth = 2;
+    ctx.fillRect(x, y, 250, 62);
+    ctx.strokeRect(x, y, 250, 62);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#e8dcc4';
+    ctx.font = 'bold 13px "Segoe UI", sans-serif';
+    ctx.fillText(`FREQ: ${rs.frequency} Hz  (Target: ${primary.targetFrequency} Hz)`, x + 10, y + 20);
+
+    // Resonance strength bar
+    const barW = 230;
+    const barH = 10;
+    ctx.fillStyle = '#120d0a';
+    ctx.fillRect(x + 10, y + 28, barW, barH);
+    ctx.fillStyle = primary.isActivated
+      ? '#fde047'
+      : primary.isResonating
+        ? '#5eead4'
+        : '#f59e0b';
+    ctx.fillRect(x + 10, y + 28, barW * primary.resonanceStrength, barH);
+
+    ctx.fillStyle = viaductLocked ? '#5eead4' : '#c89d66';
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.fillText(
+      viaductLocked ? 'Q / E: Tune Frequency to Match Target' : 'Lock Viaduct First to Tune Resonance',
+      x + 10,
+      y + 53
+    );
+    ctx.restore();
   }
 
   _drawTensionGauge(ctx, x, y, ts) {

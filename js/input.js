@@ -20,16 +20,19 @@ export class InputHandler {
 
     this.keys = new Set();
     this.justPressedKeys = new Set();
+    this.wheelDelta = 0;
 
     this._onMouseMove = this._handleMouseMove.bind(this);
     this._onMouseDown = this._handleMouseDown.bind(this);
     this._onMouseUp = this._handleMouseUp.bind(this);
+    this._onWheel = this._handleWheel.bind(this);
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onKeyUp = this._handleKeyUp.bind(this);
     this._onBlur = this._handleBlur.bind(this);
 
     this.canvas.addEventListener('mousemove', this._onMouseMove);
     this.canvas.addEventListener('mousedown', this._onMouseDown);
+    this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
     window.addEventListener('mouseup', this._onMouseUp);
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
@@ -63,6 +66,11 @@ export class InputHandler {
     this.mouse.isDown = false;
   }
 
+  _handleWheel(event) {
+    event.preventDefault();
+    this.wheelDelta += event.deltaY;
+  }
+
   _handleKeyDown(event) {
     const code = event.code;
     if (!this.keys.has(code)) {
@@ -80,6 +88,7 @@ export class InputHandler {
     this.justPressedKeys.clear();
     this.mouse.isDown = false;
     this.mouse.justPressed = false;
+    this.wheelDelta = 0;
   }
 
   /**
@@ -108,11 +117,19 @@ export class InputHandler {
   }
 
   /**
+   * Returns accumulated mouse wheel deltaY for the current frame.
+   */
+  getWheelDelta() {
+    return this.wheelDelta;
+  }
+
+  /**
    * Clears per-frame edge-triggered states. Call at the end of each frame.
    */
   endFrame() {
     this.mouse.justPressed = false;
     this.justPressedKeys.clear();
+    this.wheelDelta = 0;
   }
 
   /**
@@ -121,6 +138,7 @@ export class InputHandler {
   destroy() {
     this.canvas.removeEventListener('mousemove', this._onMouseMove);
     this.canvas.removeEventListener('mousedown', this._onMouseDown);
+    this.canvas.removeEventListener('wheel', this._onWheel);
     window.removeEventListener('mouseup', this._onMouseUp);
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);

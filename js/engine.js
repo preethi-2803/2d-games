@@ -10,6 +10,7 @@ import { TheodoliteSystem } from './systems/theodolite.js';
 import { ViaductSystem } from './systems/viaduct.js';
 import { PressureSystem } from './systems/pressure.js';
 import { TensionSystem } from './systems/tension.js';
+import { ResonanceSystem } from './systems/resonance.js';
 import { AudioSystem } from './systems/audio.js';
 import { Renderer } from './render/renderer.js';
 
@@ -48,6 +49,7 @@ export class GameEngine {
     this.viaduct = new ViaductSystem(this.currentLevel);
     this.pressure = new PressureSystem();
     this.tension = new TensionSystem(this.currentLevel);
+    this.resonance = new ResonanceSystem(this.currentLevel);
     this.audio = new AudioSystem();
     this.renderer = new Renderer();
 
@@ -89,6 +91,7 @@ export class GameEngine {
     this.viaduct.reset(this.currentLevel);
     this.pressure.reset();
     this.tension.reset(this.currentLevel);
+    this.resonance.reset(this.currentLevel);
     this._aimSoundCooldown = 0;
     this.state = GameState.PLAYING;
     return true;
@@ -268,10 +271,31 @@ export class GameEngine {
         this.pressure.onFire();
         const hit = this.viaduct.fire(this.theodolite, this.tension);
         if (hit) {
-          this.audio.playSound('complete');
-          this.state = GameState.LEVEL_COMPLETE;
-          return;
+          this.audio.playSound('click');
         }
+      }
+
+      if (this.viaduct.lockedViaduct) {
+        if (this.input.wasKeyJustPressed('KeyQ')) {
+          this.resonance.tune(-1);
+          this.audio.playSound('aim');
+        } else if (this.input.wasKeyJustPressed('KeyE')) {
+          this.resonance.tune(1);
+          this.audio.playSound('aim');
+        }
+      }
+
+      const pathStates = {};
+      for (const node of this.currentLevel.nodes) {
+        const connected = this.viaduct.lockedViaduct?.nodeId === node.id;
+        pathStates[node.id] = { valid: connected, attenuation: 1 };
+      }
+      this.resonance.update(pathStates, dt);
+
+      if (this.resonance.areAllTargetsActivated()) {
+        this.audio.playSound('complete');
+        this.state = GameState.LEVEL_COMPLETE;
+        return;
       }
 
       const wasWarning = this.pressure.isWarning;
@@ -348,7 +372,8 @@ export class GameEngine {
         unlockedLevelIndex: this.unlockedLevelIndex,
         selectedLevelSlot: this.selectedLevelSlot,
         availableLevels: LEVELS.length,
-      }
+      },
+      this.resonance
     );
   }
 }
