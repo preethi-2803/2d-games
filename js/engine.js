@@ -14,6 +14,7 @@ import { Renderer } from './render/renderer.js';
 
 export const GameState = {
   MENU: 'MENU',
+  LEVEL_SELECT: 'LEVEL_SELECT',
   PLAYING: 'PLAYING',
   PAUSED: 'PAUSED',
   LEVEL_COMPLETE: 'LEVEL_COMPLETE',
@@ -39,6 +40,7 @@ export class GameEngine {
 
     this.currentLevelIndex = 0;
     this.unlockedLevelIndex = this._loadUnlockedProgress();
+    this.selectedLevelSlot = this.currentLevelIndex;
     this.currentLevel = LEVELS[this.currentLevelIndex];
 
     this.theodolite = new TheodoliteSystem(this.currentLevel.theodolite);
@@ -135,8 +137,82 @@ export class GameEngine {
       this.input.wasKeyJustPressed('Escape');
 
     if (this.state === GameState.MENU) {
-      if (this.input.wasKeyJustPressed('Space') || this.input.mouse.justPressed) {
+      if (this.input.wasKeyJustPressed('KeyL')) {
+        this.selectedLevelSlot = this.currentLevelIndex;
+        this.state = GameState.LEVEL_SELECT;
+        return;
+      }
+
+      if (this.input.mouse.justPressed) {
+        const mx = this.input.mouse.x;
+        const my = this.input.mouse.y;
+        // Level Select button bounds: centered at (600, 425), 220x44
+        if (mx >= 490 && mx <= 710 && my >= 403 && my <= 447) {
+          this.selectedLevelSlot = this.currentLevelIndex;
+          this.state = GameState.LEVEL_SELECT;
+          return;
+        }
         this.state = GameState.PLAYING;
+        return;
+      }
+
+      if (this.input.wasKeyJustPressed('Space')) {
+        this.state = GameState.PLAYING;
+      }
+      return;
+    }
+
+    if (this.state === GameState.LEVEL_SELECT) {
+      if (this.input.wasKeyJustPressed('Escape') || this.input.wasKeyJustPressed('KeyB')) {
+        this.state = GameState.MENU;
+        return;
+      }
+
+      if (this.input.wasKeyJustPressed('ArrowRight') || this.input.wasKeyJustPressed('KeyD')) {
+        this.selectedLevelSlot = (this.selectedLevelSlot + 1) % 10;
+      } else if (this.input.wasKeyJustPressed('ArrowLeft') || this.input.wasKeyJustPressed('KeyA')) {
+        this.selectedLevelSlot = (this.selectedLevelSlot + 9) % 10;
+      }
+
+      if (this.input.wasKeyJustPressed('Enter') || this.input.wasKeyJustPressed('Space')) {
+        if (this.selectedLevelSlot <= this.unlockedLevelIndex && this.selectedLevelSlot < LEVELS.length) {
+          this.loadLevel(this.selectedLevelSlot);
+        }
+        return;
+      }
+
+      if (this.input.mouse.justPressed) {
+        const mx = this.input.mouse.x;
+        const my = this.input.mouse.y;
+
+        // Back button bounds: centered at (600, 560), 180x42
+        if (mx >= 510 && mx <= 690 && my >= 539 && my <= 581) {
+          this.state = GameState.MENU;
+          return;
+        }
+
+        // 5x2 grid of 10 level slots
+        const startX = 220;
+        const startY = 210;
+        const cardW = 130;
+        const cardH = 110;
+        const gapX = 28;
+        const gapY = 28;
+
+        for (let i = 0; i < 10; i++) {
+          const col = i % 5;
+          const row = Math.floor(i / 5);
+          const x = startX + col * (cardW + gapX);
+          const y = startY + row * (cardH + gapY);
+
+          if (mx >= x && mx <= x + cardW && my >= y && my <= y + cardH) {
+            this.selectedLevelSlot = i;
+            if (i <= this.unlockedLevelIndex && i < LEVELS.length) {
+              this.loadLevel(i);
+            }
+            return;
+          }
+        }
       }
       return;
     }
@@ -217,7 +293,12 @@ export class GameEngine {
       this.pressure,
       this.tension,
       this.input.mouse,
-      hasNextLevel
+      hasNextLevel,
+      {
+        unlockedLevelIndex: this.unlockedLevelIndex,
+        selectedLevelSlot: this.selectedLevelSlot,
+        availableLevels: LEVELS.length,
+      }
     );
   }
 }

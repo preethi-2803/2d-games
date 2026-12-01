@@ -13,7 +13,7 @@ export class Renderer {
     this.hudRenderer = new HudRenderer();
   }
 
-  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse, hasNextLevel = false) {
+  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse, hasNextLevel = false, levelSelectInfo = null) {
     this.workshopRenderer.render(ctx, level, theodolite, viaduct, tension);
 
     if (!viaduct.lockedViaduct) {
@@ -24,7 +24,7 @@ export class Renderer {
     this._drawActiveBeam(ctx, viaduct.activeBeam);
     this._drawMissFeedback(ctx, canvas.width, viaduct.missTimer, viaduct.missReason);
     this.hudRenderer.render(ctx, canvas.width, pressure, tension);
-    this._drawOverlay(ctx, canvas.width, canvas.height, state, level, hasNextLevel);
+    this._drawOverlay(ctx, canvas.width, canvas.height, state, level, hasNextLevel, levelSelectInfo);
   }
 
   _drawAimingSightline(ctx, theodolite, mouse) {
@@ -104,7 +104,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawOverlay(ctx, w, h, state, level, hasNextLevel = false) {
+  _drawOverlay(ctx, w, h, state, level, hasNextLevel = false, levelSelectInfo = null) {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#c89d66';
     ctx.font = 'bold 16px "Segoe UI", sans-serif';
@@ -116,10 +116,22 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#e8dcc4';
       ctx.font = 'bold 36px "Segoe UI", sans-serif';
-      ctx.fillText('G1465 – LUTHIER THEODOLITE', w / 2, h / 2 - 28);
+      ctx.fillText('G1465 – LUTHIER THEODOLITE', w / 2, h / 2 - 42);
       ctx.fillStyle = '#c89d66';
       ctx.font = '20px "Segoe UI", sans-serif';
-      ctx.fillText('Press SPACE or Click to Enter Workshop', w / 2, h / 2 + 16);
+      ctx.fillText('Press SPACE or Click to Enter Workshop', w / 2, h / 2 + 4);
+
+      // Level Select button
+      ctx.fillStyle = '#2d2219';
+      ctx.strokeStyle = '#d4a259';
+      ctx.lineWidth = 2;
+      ctx.fillRect(490, 403, 220, 44);
+      ctx.strokeRect(490, 403, 220, 44);
+      ctx.fillStyle = '#e8dcc4';
+      ctx.font = 'bold 16px "Segoe UI", sans-serif';
+      ctx.fillText('LEVEL SELECT (L)', w / 2, 431);
+    } else if (state === 'LEVEL_SELECT' && levelSelectInfo) {
+      this._drawLevelSelect(ctx, w, h, levelSelectInfo);
     } else if (state === 'PAUSED') {
       ctx.fillStyle = 'rgba(12, 9, 6, 0.6)';
       ctx.fillRect(0, 0, w, h);
@@ -158,5 +170,65 @@ export class Renderer {
       ctx.font = '18px "Segoe UI", sans-serif';
       ctx.fillText('Pressure exceeded critical redline. Press R to Restart', w / 2, h / 2 + 24);
     }
+  }
+
+  _drawLevelSelect(ctx, w, h, info) {
+    ctx.fillStyle = 'rgba(12, 9, 6, 0.88)';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e8dcc4';
+    ctx.font = 'bold 32px "Segoe UI", sans-serif';
+    ctx.fillText('SELECT WORKSHOP BENCH', w / 2, 115);
+
+    ctx.fillStyle = '#c89d66';
+    ctx.font = '15px "Segoe UI", sans-serif';
+    ctx.fillText('Click an unlocked bench or use A/D + ENTER', w / 2, 150);
+
+    const startX = 220;
+    const startY = 210;
+    const cardW = 130;
+    const cardH = 110;
+    const gapX = 28;
+    const gapY = 28;
+
+    for (let i = 0; i < 10; i++) {
+      const col = i % 5;
+      const row = Math.floor(i / 5);
+      const x = startX + col * (cardW + gapX);
+      const y = startY + row * (cardH + gapY);
+
+      const isUnlocked = i <= info.unlockedLevelIndex && i < info.availableLevels;
+      const isSelected = i === info.selectedLevelSlot;
+
+      ctx.fillStyle = isUnlocked ? '#2d2219' : '#18130f';
+      ctx.fillRect(x, y, cardW, cardH);
+
+      ctx.lineWidth = isSelected ? 3 : 2;
+      ctx.strokeStyle = isSelected
+        ? '#fde047'
+        : isUnlocked
+          ? '#d4a259'
+          : '#4a3828';
+      ctx.strokeRect(x, y, cardW, cardH);
+
+      ctx.fillStyle = isUnlocked ? '#e8dcc4' : '#6b5a4a';
+      ctx.font = 'bold 28px "Segoe UI", sans-serif';
+      ctx.fillText(`${i + 1}`, x + cardW / 2, y + 54);
+
+      ctx.font = 'bold 12px "Segoe UI", sans-serif';
+      ctx.fillStyle = isUnlocked ? '#5eead4' : '#7c6652';
+      ctx.fillText(isUnlocked ? 'UNLOCKED' : 'LOCKED', x + cardW / 2, y + 84);
+    }
+
+    // Back button
+    ctx.fillStyle = '#2d2219';
+    ctx.strokeStyle = '#c89d66';
+    ctx.lineWidth = 2;
+    ctx.fillRect(510, 539, 180, 42);
+    ctx.strokeRect(510, 539, 180, 42);
+    ctx.fillStyle = '#e8dcc4';
+    ctx.font = 'bold 16px "Segoe UI", sans-serif';
+    ctx.fillText('BACK (ESC)', w / 2, 566);
   }
 }
