@@ -272,9 +272,26 @@ export class Renderer {
         w / 2,
         h / 2 + 10
       );
+
+      // RETRY (R) button (380..580, 404..450)
+      ctx.fillStyle = '#2d2219';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(380, 404, 200, 46);
+      ctx.strokeRect(380, 404, 200, 46);
       ctx.fillStyle = '#e8dcc4';
-      ctx.font = '16px "Segoe UI", sans-serif';
-      ctx.fillText('Press R to Restart  |  M for Menu', w / 2, h / 2 + 44);
+      ctx.font = 'bold 16px "Segoe UI", sans-serif';
+      ctx.fillText('RETRY (R)', 480, 433);
+
+      // MAIN MENU (M) button (620..820, 404..450)
+      ctx.fillStyle = '#2d2219';
+      ctx.strokeStyle = '#c89d66';
+      ctx.lineWidth = 2;
+      ctx.fillRect(620, 404, 200, 46);
+      ctx.strokeRect(620, 404, 200, 46);
+      ctx.fillStyle = '#e8dcc4';
+      ctx.font = 'bold 16px "Segoe UI", sans-serif';
+      ctx.fillText('MAIN MENU (M)', 720, 433);
     }
   }
 

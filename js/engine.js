@@ -630,10 +630,30 @@ export class GameEngine {
 
     if (this.state === GameState.GAME_OVER) {
       if (this.input.wasKeyJustPressed('KeyR')) {
+        this.audio.playSound('click');
         this.resetLevel();
-      } else if (this.input.wasKeyJustPressed('KeyM')) {
+        return;
+      }
+      if (this.input.wasKeyJustPressed('KeyM')) {
         this.audio.playSound('click');
         this.state = GameState.MENU;
+        return;
+      }
+
+      if (this.input.mouse.justPressed) {
+        const mx = this.input.mouse.x;
+        const my = this.input.mouse.y;
+        // RETRY (R) button (380..580, 404..450)
+        if (mx >= 380 && mx <= 580 && my >= 404 && my <= 450) {
+          this.audio.playSound('click');
+          this.resetLevel();
+          return;
+        }
+        // MAIN MENU (M) button (620..820, 404..450)
+        if (mx >= 620 && mx <= 820 && my >= 404 && my <= 450) {
+          this.audio.playSound('click');
+          this.state = GameState.MENU;
+        }
       }
     }
   }
