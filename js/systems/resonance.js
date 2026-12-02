@@ -125,16 +125,17 @@ export class ResonanceSystem {
 
   /**
    * Resolves real acoustic wave propagation through connected strings and soundboards,
-   * then updates all targets with one authoritative result.
+   * respecting live moving target positions and mechanical obstacles.
    * @param {object} level
    * @param {boolean} viaductLocked
    * @param {import('./tension.js').TensionSystem|null} tensionSystem
    * @param {number} [dt=0]
+   * @param {import('./obstacles.js').ObstacleSystem|null} [obstacleSystem=null]
    */
-  evaluateNetwork(level, viaductLocked, tensionSystem = null, dt = 0) {
+  evaluateNetwork(level, viaductLocked, tensionSystem = null, dt = 0, obstacleSystem = null) {
     const strings = tensionSystem?.strings || level.strings || [];
     const soundboards = level.soundboards || [];
-    const nodes = level.nodes || [];
+    const nodes = obstacleSystem ? obstacleSystem.nodes : (level.nodes || []);
     const tensionPct = tensionSystem ? tensionSystem.tension : 0;
 
     // Build lookup for component coordinates & adjacency
@@ -165,12 +166,16 @@ export class ResonanceSystem {
       const fromBoard = sbMap.get(s.from);
       if (fromBoard && fromBoard.enabled === false) continue;
       const boardGain = fromBoard ? clamp(fromBoard.gain ?? 0.95, 0, 1) : 1;
-      const transmission =
-        this.getStringTransmission(
-          tensionPct,
-          Boolean(s.isSnapped),
-          s.baseAttenuation ?? 1
-        ) * boardGain;
+      const blockedByObstacle = obstacleSystem
+        ? obstacleSystem.isSegmentBlocked(s.x1, s.y1, s.x2, s.y2)
+        : false;
+      const transmission = blockedByObstacle
+        ? 0
+        : this.getStringTransmission(
+            tensionPct,
+            Boolean(s.isSnapped),
+            s.baseAttenuation ?? 1
+          ) * boardGain;
       edges.push({
         kind: 'string',
         id: s.id,
@@ -182,6 +187,7 @@ export class ResonanceSystem {
         y2: s.y2,
         transmission,
         isSnapped: Boolean(s.isSnapped),
+        blockedByObstacle,
       });
     }
 
@@ -192,6 +198,9 @@ export class ResonanceSystem {
         const fromPos = getComponentPos(sb.id);
         const toPos = getComponentPos(outId);
         if (!fromPos || !toPos) continue;
+        const blockedByObstacle = obstacleSystem
+          ? obstacleSystem.isSegmentBlocked(fromPos.x, fromPos.y, toPos.x, toPos.y)
+          : false;
         edges.push({
           kind: 'soundboard',
           id: `${sb.id}->${outId}`,
@@ -201,8 +210,9 @@ export class ResonanceSystem {
           y1: fromPos.y,
           x2: toPos.x,
           y2: toPos.y,
-          transmission: gain,
+          transmission: blockedByObstacle ? 0 : gain,
           isSnapped: false,
+          blockedByObstacle,
         });
       }
     }

@@ -21,7 +21,7 @@ export class ViaductSystem {
     this.missReason = '';
   }
 
-  update(dt) {
+  update(dt, obstacleSystem = null) {
     if (this.missTimer > 0) {
       this.missTimer = Math.max(0, this.missTimer - dt);
     }
@@ -31,15 +31,23 @@ export class ViaductSystem {
         this.activeBeam = null;
       }
     }
+    if (this.lockedViaduct && obstacleSystem) {
+      const node = obstacleSystem.getNode(this.lockedViaduct.nodeId);
+      if (node) {
+        this.lockedViaduct.x2 = node.x;
+        this.lockedViaduct.y2 = node.y;
+      }
+    }
   }
 
   /**
-   * Fires a straight ray from the theodolite and checks for node/bench/string hits.
+   * Fires a straight ray from the theodolite and checks for node/bench/string/obstacle hits.
    * @param {import('./theodolite.js').TheodoliteSystem} theodolite
    * @param {import('./tension.js').TensionSystem|null} tensionSystem
+   * @param {import('./obstacles.js').ObstacleSystem|null} obstacleSystem
    * @returns {boolean} true if a viaduct was locked
    */
-  fire(theodolite, tensionSystem = null) {
+  fire(theodolite, tensionSystem = null, obstacleSystem = null) {
     if (this.lockedViaduct) return false;
 
     const dir = theodolite.getDirection();
@@ -49,10 +57,12 @@ export class ViaductSystem {
 
     let closestDist = maxDist;
     let hitNode = null;
-    let blockedByString = false;
+    let blockedReason = '';
 
-    // 1. Check ray-circle intersection against target nodes (with slight tolerance)
-    for (const node of this.level.nodes) {
+    const nodes = obstacleSystem ? obstacleSystem.nodes : this.level.nodes;
+
+    // 1. Check ray-circle intersection against live target nodes
+    for (const node of nodes) {
       const hitRadius = node.radius + 6;
       const dist = this._rayCircleIntersect(ox, oy, dir.x, dir.y, node.x, node.y, hitRadius);
       if (dist !== null && dist < closestDist) {
@@ -76,6 +86,7 @@ export class ViaductSystem {
       if (dist !== null && dist < closestDist) {
         closestDist = dist;
         hitNode = null;
+        blockedReason = '';
       }
     }
 
@@ -86,8 +97,21 @@ export class ViaductSystem {
         if (dist !== null && dist < closestDist) {
           closestDist = dist;
           hitNode = null;
-          blockedByString = true;
+          blockedReason = 'BEAM BLOCKED BY DISSONANT STRING (>70%)';
         }
+      }
+    }
+
+    // 4. Check closed shutters and misaligned rotating gears
+    if (obstacleSystem) {
+      const obsHit = obstacleSystem.raycastObstacles(ox, oy, dir.x, dir.y, closestDist);
+      if (obsHit && obsHit.dist < closestDist) {
+        closestDist = obsHit.dist;
+        hitNode = null;
+        blockedReason =
+          obsHit.kind === 'shutter'
+            ? 'BEAM BLOCKED BY CLOSED SHUTTER'
+            : 'BEAM BLOCKED BY ROTATING GEAR';
       }
     }
 
@@ -124,9 +148,7 @@ export class ViaductSystem {
       timer: 0.22,
     };
     this.missTimer = 0.85;
-    this.missReason = blockedByString
-      ? 'BEAM BLOCKED BY DISSONANT STRING (>70%)'
-      : 'ALIGNMENT MISSED — Adjust Aim & Retry';
+    this.missReason = blockedReason || 'ALIGNMENT MISSED — Adjust Aim & Retry';
     return false;
   }
 

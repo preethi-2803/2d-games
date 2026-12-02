@@ -5,14 +5,17 @@
  */
 
 export class WorkshopRenderer {
-  render(ctx, level, theodolite, viaduct = null, tension = null, resonance = null, elapsedTime = 0) {
+  render(ctx, level, theodolite, viaduct = null, tension = null, resonance = null, elapsedTime = 0, obstacles = null) {
     this._drawBackground(ctx, level.worldWidth, level.worldHeight);
     this._drawChasm(ctx, level.chasm, level.worldHeight);
     this._drawBenches(ctx, level.benches);
     this._drawAcousticLinks(ctx, resonance, elapsedTime);
     this._drawSoundboards(ctx, level.soundboards, resonance);
     this._drawStrings(ctx, tension);
-    this._drawNodes(ctx, level.nodes, level.benches, viaduct, resonance, elapsedTime);
+    this._drawShutters(ctx, obstacles);
+    this._drawGears(ctx, obstacles);
+    const liveNodes = obstacles ? obstacles.nodes : level.nodes;
+    this._drawNodes(ctx, liveNodes, level.benches, viaduct, resonance, elapsedTime);
     this._drawTheodolite(ctx, theodolite);
   }
 
@@ -235,8 +238,134 @@ export class WorkshopRenderer {
     }
   }
 
+  _drawShutters(ctx, obstacles) {
+    if (!obstacles || !obstacles.shutters || obstacles.shutters.length === 0) return;
+
+    for (const s of obstacles.shutters) {
+      ctx.save();
+      // Guide rail / closed gate zone
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = s.isOpen
+        ? 'rgba(94, 234, 212, 0.35)'
+        : 'rgba(239, 68, 68, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(s.closedX, s.closedY, s.width, s.height);
+      ctx.setLineDash([]);
+
+      // Moving brass shutter plate
+      ctx.fillStyle = s.isOpen ? '#2d3b32' : '#5c2b22';
+      ctx.strokeStyle = s.isOpen ? '#5eead4' : '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(s.currentX, s.currentY, s.width, s.height);
+      ctx.strokeRect(s.currentX, s.currentY, s.width, s.height);
+
+      // Diagonal hazard stripes on plate
+      ctx.strokeStyle = s.isOpen ? 'rgba(94, 234, 212, 0.35)' : 'rgba(239, 68, 68, 0.4)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(s.currentX + 4, s.currentY + 6);
+      ctx.lineTo(s.currentX + s.width - 4, s.currentY + s.height - 6);
+      ctx.stroke();
+
+      // Open/closed label
+      ctx.textAlign = 'center';
+      ctx.fillStyle = s.isOpen ? '#5eead4' : '#fca5a5';
+      ctx.font = 'bold 10px "Segoe UI", sans-serif';
+      ctx.fillText(
+        s.isOpen ? 'OPEN' : 'CLOSED',
+        s.closedX + s.width / 2,
+        s.closedY + s.height + 14
+      );
+      ctx.restore();
+    }
+  }
+
+  _drawGears(ctx, obstacles) {
+    if (!obstacles || !obstacles.gears || obstacles.gears.length === 0) return;
+
+    for (const g of obstacles.gears) {
+      ctx.save();
+      ctx.translate(g.x, g.y);
+
+      // Safe alignment target zone marker (fixed reference direction)
+      ctx.beginPath();
+      ctx.arc(0, 0, g.radius + 7, -0.15, 0.15);
+      ctx.strokeStyle = g.isWindowAligned ? '#5eead4' : '#c89d66';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      ctx.rotate(g.angle);
+
+      // Gear body
+      ctx.beginPath();
+      ctx.arc(0, 0, g.radius, 0, Math.PI * 2);
+      ctx.fillStyle = g.isWindowAligned ? '#233329' : '#3a2718';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = g.isWindowAligned ? '#5eead4' : '#d4a259';
+      ctx.stroke();
+
+      // Safe alignment window sector wedge
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(
+        0,
+        0,
+        g.radius - 2,
+        g.safeWindowAngle - g.safeWindowWidth / 2,
+        g.safeWindowAngle + g.safeWindowWidth / 2
+      );
+      ctx.closePath();
+      ctx.fillStyle = g.isWindowAligned
+        ? 'rgba(94, 234, 212, 0.45)'
+        : 'rgba(253, 224, 71, 0.25)';
+      ctx.fill();
+
+      // Gear teeth around perimeter (skipping safe window)
+      const toothCount = 12;
+      for (let i = 0; i < toothCount; i++) {
+        const a = (i / toothCount) * Math.PI * 2;
+        const diff = Math.abs(
+          Math.atan2(
+            Math.sin(a - g.safeWindowAngle),
+            Math.cos(a - g.safeWindowAngle)
+          )
+        );
+        if (diff <= g.safeWindowWidth / 2) continue;
+        ctx.fillStyle = '#d4a259';
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillRect(g.radius - 2, -4, 7, 8);
+        ctx.restore();
+      }
+
+      // Center axle
+      ctx.beginPath();
+      ctx.arc(0, 0, 7, 0, Math.PI * 2);
+      ctx.fillStyle = '#e8dcc4';
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   _drawNodes(ctx, nodes, benches, viaduct, resonance = null, elapsedTime = 0) {
     for (const node of nodes) {
+      // Draw reachable path guide for moving targets
+      if (node.motion) {
+        const bx = node.baseX ?? node.x;
+        const by = node.baseY ?? node.y;
+        const rx = node.motion.axis === 'x' || node.motion.axis === 'both' ? (node.motion.rangeX ?? 0) : 0;
+        const ry = node.motion.axis === 'y' || node.motion.axis === 'both' ? (node.motion.rangeY ?? 0) : 0;
+        ctx.save();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = 'rgba(94, 234, 212, 0.4)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(bx - rx, by - ry);
+        ctx.lineTo(bx + rx, by + ry);
+        ctx.stroke();
+        ctx.restore();
+      }
       const isLocked = viaduct?.lockedViaduct?.nodeId === node.id;
       const targetState = resonance ? resonance.getTargetState(node.id) : null;
       const supportingBench = (benches || []).find(

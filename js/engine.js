@@ -11,6 +11,7 @@ import { ViaductSystem } from './systems/viaduct.js';
 import { PressureSystem } from './systems/pressure.js';
 import { TensionSystem } from './systems/tension.js';
 import { ResonanceSystem } from './systems/resonance.js';
+import { ObstacleSystem } from './systems/obstacles.js';
 import { AudioSystem } from './systems/audio.js';
 import { Renderer } from './render/renderer.js';
 
@@ -49,8 +50,9 @@ export class GameEngine {
     this.viaduct = new ViaductSystem(this.currentLevel);
     this.pressure = new PressureSystem();
     this.tension = new TensionSystem(this.currentLevel);
+    this.obstacles = new ObstacleSystem(this.currentLevel);
     this.resonance = new ResonanceSystem(this.currentLevel);
-    this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0);
+    this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0, this.obstacles);
     this.audio = new AudioSystem();
     this.renderer = new Renderer();
 
@@ -121,8 +123,9 @@ export class GameEngine {
     this.viaduct.reset(this.currentLevel);
     this.pressure.reset();
     this.tension.reset(this.currentLevel);
+    this.obstacles.reset(this.currentLevel);
     this.resonance.reset(this.currentLevel);
-    this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0);
+    this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0, this.obstacles);
     this._aimSoundCooldown = 0;
     this._isDraggingDial = false;
     this._levelLegitimatelyCompleted = false;
@@ -294,7 +297,8 @@ export class GameEngine {
       }
 
       this.elapsedTime += dt;
-      this.viaduct.update(dt);
+      this.obstacles.update(dt);
+      this.viaduct.update(dt, this.obstacles);
       if (this._aimSoundCooldown > 0) {
         this._aimSoundCooldown = Math.max(0, this._aimSoundCooldown - dt);
       }
@@ -310,7 +314,7 @@ export class GameEngine {
       if (fired) {
         this.audio.playSound('fire');
         this.pressure.onFire();
-        const hit = this.viaduct.fire(this.theodolite, this.tension);
+        const hit = this.viaduct.fire(this.theodolite, this.tension, this.obstacles);
         if (hit) {
           this.audio.playSound('click');
         }
@@ -374,7 +378,8 @@ export class GameEngine {
         this.currentLevel,
         Boolean(this.viaduct.lockedViaduct),
         this.tension,
-        dt
+        dt,
+        this.obstacles
       );
 
       if (tunedThisFrame) {
@@ -495,7 +500,8 @@ export class GameEngine {
         availableLevels: LEVELS.length,
       },
       this.resonance,
-      this.elapsedTime
+      this.elapsedTime,
+      this.obstacles
     );
   }
 }

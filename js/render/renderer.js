@@ -13,8 +13,8 @@ export class Renderer {
     this.hudRenderer = new HudRenderer();
   }
 
-  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse, hasNextLevel = false, levelSelectInfo = null, resonance = null, elapsedTime = 0) {
-    this.workshopRenderer.render(ctx, level, theodolite, viaduct, tension, resonance, elapsedTime);
+  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse, hasNextLevel = false, levelSelectInfo = null, resonance = null, elapsedTime = 0, obstacles = null) {
+    this.workshopRenderer.render(ctx, level, theodolite, viaduct, tension, resonance, elapsedTime, obstacles);
 
     if (!viaduct.lockedViaduct) {
       this._drawAimingSightline(ctx, theodolite, mouse);

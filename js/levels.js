@@ -123,6 +123,25 @@ export const LEVELS = [
         targetFrequency: 520,
         tolerance: 15,
         activationThreshold: 0.85,
+        motion: {
+          axis: 'y',
+          rangeY: 22,
+          speed: 1.2,
+          phase: 0,
+        },
+      },
+    ],
+    shutters: [
+      {
+        id: 'shutter-1',
+        x: 685,
+        y: 315,
+        width: 24,
+        height: 90,
+        travel: 115,
+        speed: 1.05,
+        openThreshold: 0.45,
+        phase: 0,
       },
     ],
     strings: [
