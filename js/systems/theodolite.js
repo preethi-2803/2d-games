@@ -40,7 +40,7 @@ export class TheodoliteSystem {
     } else if (mouseMoved) {
       const dx = input.mouse.x - this.x;
       const dy = input.mouse.y - this.y;
-      if (dx > 5 || Math.abs(dy) > 5) {
+      if (dx > 0 && (dx > 5 || Math.abs(dy) > 5)) {
         this.angle = Math.atan2(dy, dx);
       }
     }
