@@ -48,13 +48,17 @@ export class GameEngine {
 
     this.theodolite = new TheodoliteSystem(this.currentLevel.theodolite);
     this.viaduct = new ViaductSystem(this.currentLevel);
-    this.pressure = new PressureSystem();
+    this.pressure = new PressureSystem(this.currentLevel.pressure);
     this.tension = new TensionSystem(this.currentLevel);
     this.obstacles = new ObstacleSystem(this.currentLevel);
     this.resonance = new ResonanceSystem(this.currentLevel);
     this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0, this.obstacles);
     this.audio = new AudioSystem();
     this.renderer = new Renderer();
+
+    this.timeRemaining = this.currentLevel.timeLimit ?? null;
+    this.shotsRemaining = this.currentLevel.maxShots ?? null;
+    this.gameOverReason = '';
 
     this._audioInitialized = false;
     this._aimSoundCooldown = 0;
@@ -121,11 +125,14 @@ export class GameEngine {
 
     this.theodolite = new TheodoliteSystem(this.currentLevel.theodolite);
     this.viaduct.reset(this.currentLevel);
-    this.pressure.reset();
+    this.pressure.reset(this.currentLevel.pressure);
     this.tension.reset(this.currentLevel);
     this.obstacles.reset(this.currentLevel);
     this.resonance.reset(this.currentLevel);
     this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0, this.obstacles);
+    this.timeRemaining = this.currentLevel.timeLimit ?? null;
+    this.shotsRemaining = this.currentLevel.maxShots ?? null;
+    this.gameOverReason = '';
     this._aimSoundCooldown = 0;
     this._isDraggingDial = false;
     this._levelLegitimatelyCompleted = false;
@@ -297,14 +304,26 @@ export class GameEngine {
       }
 
       this.elapsedTime += dt;
+      if (this.timeRemaining !== null) {
+        this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+        if (this.timeRemaining <= 0) {
+          this.gameOverReason = 'TIME EXPIRED — Workshop Cycle Ended';
+          this.audio.playSound('gameover');
+          this.state = GameState.GAME_OVER;
+          return;
+        }
+      }
+
       this.obstacles.update(dt);
       this.viaduct.update(dt, this.obstacles);
       if (this._aimSoundCooldown > 0) {
         this._aimSoundCooldown = Math.max(0, this._aimSoundCooldown - dt);
       }
 
+      const activeVent = this.input.isKeyDown('KeyV');
       const prevAngle = this.theodolite.angle;
-      const canFire = !this.viaduct.lockedViaduct;
+      const hasShots = this.shotsRemaining === null || this.shotsRemaining > 0;
+      const canFire = !this.viaduct.lockedViaduct && hasShots && !activeVent;
       const fired = this.theodolite.update(dt, this.input, canFire);
       if (Math.abs(this.theodolite.angle - prevAngle) > 0.03 && this._aimSoundCooldown <= 0) {
         this.audio.playSound('aim');
@@ -312,6 +331,9 @@ export class GameEngine {
       }
 
       if (fired) {
+        if (this.shotsRemaining !== null) {
+          this.shotsRemaining = Math.max(0, this.shotsRemaining - 1);
+        }
         this.audio.playSound('fire');
         this.pressure.onFire();
         const hit = this.viaduct.fire(this.theodolite, this.tension, this.obstacles);
@@ -405,8 +427,9 @@ export class GameEngine {
       }
 
       const wasWarning = this.pressure.isWarning;
-      this.pressure.update(dt, Boolean(this.viaduct.activeBeam));
-      if (wasWarning && !this.pressure.isWarning) {
+      const wasVenting = this.pressure.isVenting;
+      this.pressure.update(dt, Boolean(this.viaduct.activeBeam), activeVent);
+      if ((!wasVenting && this.pressure.isVenting) || (wasWarning && !this.pressure.isWarning)) {
         this.audio.playSound('vent');
       }
 
@@ -424,6 +447,7 @@ export class GameEngine {
       }
 
       if (this.pressure.isOverloaded) {
+        this.gameOverReason = 'BOILER OVERLOAD — Pressure Exceeded Redline';
         this.audio.playSound('gameover');
         this.state = GameState.GAME_OVER;
       }
@@ -501,7 +525,13 @@ export class GameEngine {
       },
       this.resonance,
       this.elapsedTime,
-      this.obstacles
+      this.obstacles,
+      {
+        timeRemaining: this.timeRemaining,
+        shotsRemaining: this.shotsRemaining,
+        maxShots: this.currentLevel.maxShots ?? null,
+        gameOverReason: this.gameOverReason,
+      }
     );
   }
 }

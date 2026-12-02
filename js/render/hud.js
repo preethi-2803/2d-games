@@ -5,7 +5,7 @@
  */
 
 export class HudRenderer {
-  render(ctx, canvasWidth, pressureSystem, tensionSystem = null, resonanceSystem = null, viaductLocked = false) {
+  render(ctx, canvasWidth, pressureSystem, tensionSystem = null, resonanceSystem = null, viaductLocked = false, resourceInfo = null) {
     this._drawPressureGauge(ctx, canvasWidth - 110, 96, pressureSystem);
     if (tensionSystem) {
       this._drawTensionGauge(ctx, canvasWidth - 190, 178, tensionSystem);
@@ -13,9 +13,53 @@ export class HudRenderer {
     if (resonanceSystem) {
       this._drawResonanceTuner(ctx, 20, 40, resonanceSystem, viaductLocked);
     }
+    if (resourceInfo) {
+      this._drawResourceCounters(ctx, canvasWidth, resourceInfo, viaductLocked, pressureSystem);
+    }
     if (pressureSystem.isWarning && !pressureSystem.isOverloaded) {
       this._drawWarningBanner(ctx, canvasWidth, pressureSystem);
     }
+  }
+
+  _drawResourceCounters(ctx, canvasWidth, info, viaductLocked, pressureSystem) {
+    const cx = canvasWidth / 2;
+    ctx.save();
+    ctx.fillStyle = 'rgba(27, 20, 15, 0.86)';
+    ctx.strokeStyle = '#8c6239';
+    ctx.lineWidth = 2;
+    ctx.fillRect(cx - 135, 36, 270, 34);
+    ctx.strokeRect(cx - 135, 36, 270, 34);
+
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 14px "Segoe UI", sans-serif';
+
+    if (info.timeRemaining !== null) {
+      const t = info.timeRemaining;
+      ctx.fillStyle = t <= 7 ? '#ef4444' : t <= 15 ? '#f59e0b' : '#e8dcc4';
+      ctx.fillText(`TIME: ${t.toFixed(1)}s`, cx - 64, 58);
+    }
+
+    if (info.shotsRemaining !== null) {
+      const s = info.shotsRemaining;
+      ctx.fillStyle = s === 0 && !viaductLocked ? '#ef4444' : s <= 1 ? '#f59e0b' : '#5eead4';
+      ctx.fillText(`SHOTS: ${s}/${info.maxShots}`, cx + 64, 58);
+    }
+
+    if (info.shotsRemaining === 0 && !viaductLocked) {
+      ctx.fillStyle = '#ef4444';
+      ctx.font = 'bold 13px "Segoe UI", sans-serif';
+      ctx.fillText('OUT OF SHOTS — Press R to Restart', cx, 92);
+    } else if (pressureSystem.isVenting) {
+      ctx.fillStyle = '#7dd3fc';
+      ctx.font = 'bold 12px "Segoe UI", sans-serif';
+      ctx.fillText('VENTING PRESSURE (V)', cx, 92);
+    } else if (pressureSystem.pressure >= 45) {
+      ctx.fillStyle = '#c89d66';
+      ctx.font = '11px "Segoe UI", sans-serif';
+      ctx.fillText('Hold V to Vent Pressure Faster', cx, 90);
+    }
+
+    ctx.restore();
   }
 
   _drawResonanceTuner(ctx, x, y, rs, viaductLocked) {
@@ -296,7 +340,7 @@ export class HudRenderer {
     ctx.fillText(
       `CRITICAL REDLINE (>85%) — VENTING REQUIRED (${remaining}s)`,
       canvasWidth / 2,
-      48
+      114
     );
     ctx.restore();
   }

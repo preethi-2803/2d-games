@@ -7,17 +7,18 @@
 
 export class TensionSystem {
   constructor(level) {
-    this.config = {
-      highPressureThreshold: 50, // % boiler pressure above which tension rises
-      riseRate: 22,              // % per second at high pressure
-      decayRate: 14,             // % per second at low pressure
-      blockThreshold: 70,        // % tension above which strings block beams
-      snapRecoveryTime: 3.0,     // seconds before a snapped string recovers
-    };
     this.reset(level);
   }
 
-  reset(level) {
+  reset(level = {}) {
+    const tCfg = level.tension || {};
+    this.config = {
+      highPressureThreshold: tCfg.highPressureThreshold ?? 50,
+      riseRate: tCfg.riseRate ?? 22,
+      decayRate: tCfg.decayRate ?? 14,
+      blockThreshold: tCfg.blockThreshold ?? 70,
+      snapRecoveryTime: tCfg.snapRecoveryTime ?? 3.0,
+    };
     this.level = level;
     this.tension = 0;
     this.elapsed = 0;

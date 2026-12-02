@@ -13,7 +13,7 @@ export class Renderer {
     this.hudRenderer = new HudRenderer();
   }
 
-  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse, hasNextLevel = false, levelSelectInfo = null, resonance = null, elapsedTime = 0, obstacles = null) {
+  render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse, hasNextLevel = false, levelSelectInfo = null, resonance = null, elapsedTime = 0, obstacles = null, resourceInfo = null) {
     this.workshopRenderer.render(ctx, level, theodolite, viaduct, tension, resonance, elapsedTime, obstacles);
 
     if (!viaduct.lockedViaduct) {
@@ -23,8 +23,8 @@ export class Renderer {
     this._drawLockedViaduct(ctx, viaduct.lockedViaduct, resonance, elapsedTime);
     this._drawActiveBeam(ctx, viaduct.activeBeam);
     this._drawMissFeedback(ctx, canvas.width, viaduct.missTimer, viaduct.missReason);
-    this.hudRenderer.render(ctx, canvas.width, pressure, tension, resonance, Boolean(viaduct.lockedViaduct));
-    this._drawOverlay(ctx, canvas.width, canvas.height, state, level, hasNextLevel, levelSelectInfo);
+    this.hudRenderer.render(ctx, canvas.width, pressure, tension, resonance, Boolean(viaduct.lockedViaduct), resourceInfo);
+    this._drawOverlay(ctx, canvas.width, canvas.height, state, level, hasNextLevel, levelSelectInfo, resourceInfo);
   }
 
   _drawAimingSightline(ctx, theodolite, mouse) {
@@ -134,7 +134,7 @@ export class Renderer {
     ctx.restore();
   }
 
-  _drawOverlay(ctx, w, h, state, level, hasNextLevel = false, levelSelectInfo = null) {
+  _drawOverlay(ctx, w, h, state, level, hasNextLevel = false, levelSelectInfo = null, resourceInfo = null) {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#c89d66';
     ctx.font = 'bold 16px "Segoe UI", sans-serif';
@@ -216,10 +216,17 @@ export class Renderer {
       ctx.textAlign = 'center';
       ctx.fillStyle = '#ef4444';
       ctx.font = 'bold 36px "Segoe UI", sans-serif';
-      ctx.fillText('BOILER OVERLOAD — GAME OVER', w / 2, h / 2 - 18);
+      ctx.fillText('WORKSHOP FAILURE — GAME OVER', w / 2, h / 2 - 22);
+      ctx.fillStyle = '#fca5a5';
+      ctx.font = 'bold 18px "Segoe UI", sans-serif';
+      ctx.fillText(
+        resourceInfo?.gameOverReason || 'Pressure exceeded critical redline.',
+        w / 2,
+        h / 2 + 10
+      );
       ctx.fillStyle = '#e8dcc4';
-      ctx.font = '18px "Segoe UI", sans-serif';
-      ctx.fillText('Pressure exceeded critical redline. Press R to Restart  |  M for Menu', w / 2, h / 2 + 24);
+      ctx.font = '16px "Segoe UI", sans-serif';
+      ctx.fillText('Press R to Restart  |  M for Menu', w / 2, h / 2 + 44);
     }
   }
 

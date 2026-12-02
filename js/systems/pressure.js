@@ -1,26 +1,27 @@
 /**
  * PressureSystem
- * Tracks central boiler pressure (0% to 100%), handles pressure spikes/buildup
- * when firing, gradual venting while idle, warning state above 85%,
- * and critical redline overload after a configurable duration.
+ * Tracks central boiler pressure (0% to 100%), handles firing spikes,
+ * passive/active venting (V key), warning state above redline, and overload.
  */
 
 export class PressureSystem {
   constructor(config = {}) {
-    this.config = {
-      fireSpike: config.fireSpike ?? 26,       // Instant pressure added per shot
-      ventRate: config.ventRate ?? 12,         // % per second vented when idle
-      redlineThreshold: config.redlineThreshold ?? 85,
-      overloadDuration: config.overloadDuration ?? 2.5, // Seconds above redline
-    };
-    this.reset();
+    this.reset(config);
   }
 
-  reset() {
+  reset(config = {}) {
+    this.config = {
+      fireSpike: config.fireSpike ?? 26,
+      ventRate: config.ventRate ?? 12,
+      activeVentRate: config.activeVentRate ?? 28,
+      redlineThreshold: config.redlineThreshold ?? 85,
+      overloadDuration: config.overloadDuration ?? 2.5,
+    };
     this.pressure = 0;
     this.redlineTimer = 0;
     this.isWarning = false;
     this.isOverloaded = false;
+    this.isVenting = false;
   }
 
   /**
@@ -35,12 +36,16 @@ export class PressureSystem {
    * Updates pressure venting and redline overload timer using delta time.
    * @param {number} dt
    * @param {boolean} isFiringActive
+   * @param {boolean} activeVentRequested
    */
-  update(dt, isFiringActive = false) {
+  update(dt, isFiringActive = false, activeVentRequested = false) {
     if (this.isOverloaded) return;
 
+    this.isVenting = Boolean(activeVentRequested) && !isFiringActive && this.pressure > 0;
+
     if (!isFiringActive && this.pressure > 0) {
-      this.pressure = Math.max(0, this.pressure - this.config.ventRate * dt);
+      const rate = this.isVenting ? this.config.activeVentRate : this.config.ventRate;
+      this.pressure = Math.max(0, this.pressure - rate * dt);
     }
 
     if (this.pressure >= this.config.redlineThreshold) {
