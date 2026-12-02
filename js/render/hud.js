@@ -48,7 +48,7 @@ export class HudRenderer {
     if (info.shotsRemaining === 0 && !viaductLocked) {
       ctx.fillStyle = '#ef4444';
       ctx.font = 'bold 13px "Segoe UI", sans-serif';
-      ctx.fillText('OUT OF SHOTS — Press R to Restart', cx, 92);
+      ctx.fillText('NO SHOTS REMAINING', cx, 92);
     } else if (pressureSystem.isVenting) {
       ctx.fillStyle = '#7dd3fc';
       ctx.font = 'bold 12px "Segoe UI", sans-serif';

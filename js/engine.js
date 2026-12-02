@@ -551,6 +551,15 @@ export class GameEngine {
         this.gameOverReason = 'BOILER OVERLOAD — Pressure Exceeded Redline';
         this.audio.playSound('gameover');
         this.state = GameState.GAME_OVER;
+      } else if (
+        this.shotsRemaining !== null &&
+        this.shotsRemaining <= 0 &&
+        !this.viaduct.lockedViaduct &&
+        !this.viaduct.activeBeam
+      ) {
+        this.gameOverReason = 'OUT OF SHOTS — No Viaduct Locked';
+        this.audio.playSound('gameover');
+        this.state = GameState.GAME_OVER;
       }
       return;
     }
