@@ -181,6 +181,22 @@ export class GameEngine {
     this.loadLevel(this.currentLevelIndex);
   }
 
+  _returnToMenu() {
+    this.currentLevelIndex = 0;
+    this.currentLevel = LEVELS[0];
+    this.elapsedTime = 0;
+    this.theodolite = new TheodoliteSystem(this.currentLevel.theodolite);
+    this.viaduct.reset(this.currentLevel);
+    this.pressure.reset(this.currentLevel.pressure);
+    this.tension.reset(this.currentLevel);
+    this.obstacles.reset(this.currentLevel);
+    this.resonance.reset(this.currentLevel);
+    this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0, this.obstacles);
+    this.renderer.effects.reset();
+    this._isDraggingDial = false;
+    this.state = GameState.MENU;
+  }
+
   _loop(timestamp) {
     const rawDt = (timestamp - this.lastTime) / 1000;
     this.lastTime = timestamp;
@@ -252,7 +268,7 @@ export class GameEngine {
     if (this.state === GameState.ACHIEVEMENTS) {
       if (this.input.wasKeyJustPressed('Escape') || this.input.wasKeyJustPressed('KeyB')) {
         this.audio.playSound('click');
-        this.state = GameState.MENU;
+        this._returnToMenu();
         return;
       }
       if (this.input.mouse.justPressed) {
@@ -260,7 +276,7 @@ export class GameEngine {
         const my = this.input.mouse.y;
         if (mx >= 510 && mx <= 690 && my >= 560 && my <= 602) {
           this.audio.playSound('click');
-          this.state = GameState.MENU;
+          this._returnToMenu();
         }
       }
       return;
@@ -269,7 +285,7 @@ export class GameEngine {
     if (this.state === GameState.LEVEL_SELECT) {
       if (this.input.wasKeyJustPressed('Escape') || this.input.wasKeyJustPressed('KeyB')) {
         this.audio.playSound('click');
-        this.state = GameState.MENU;
+        this._returnToMenu();
         return;
       }
 
@@ -302,7 +318,7 @@ export class GameEngine {
         // Back button bounds: centered at (600, 560), 180x42
         if (mx >= 510 && mx <= 690 && my >= 539 && my <= 581) {
           this.audio.playSound('click');
-          this.state = GameState.MENU;
+          this._returnToMenu();
           return;
         }
 
@@ -321,8 +337,8 @@ export class GameEngine {
           const y = startY + row * (cardH + gapY);
 
           if (mx >= x && mx <= x + cardW && my >= y && my <= y + cardH) {
-            this.selectedLevelSlot = i;
             if (this.isLevelUnlocked(i)) {
+              this.selectedLevelSlot = i;
               this.audio.playSound('click');
               this.loadLevel(i);
             }
@@ -545,7 +561,7 @@ export class GameEngine {
         this.state = GameState.PLAYING;
       } else if (this.input.wasKeyJustPressed('KeyM')) {
         this.audio.playSound('click');
-        this.state = GameState.MENU;
+        this._returnToMenu();
       }
       return;
     }
@@ -559,7 +575,7 @@ export class GameEngine {
       }
       if (this.input.wasKeyJustPressed('KeyM')) {
         this.audio.playSound('click');
-        this.state = GameState.MENU;
+        this._returnToMenu();
         return;
       }
 
@@ -598,7 +614,7 @@ export class GameEngine {
       }
       if (this.input.wasKeyJustPressed('KeyM') || this.input.wasKeyJustPressed('Escape')) {
         this.audio.playSound('click');
-        this.state = GameState.MENU;
+        this._returnToMenu();
         return;
       }
 
@@ -621,7 +637,7 @@ export class GameEngine {
         // MAIN MENU button (750..950, 480..526)
         if (mx >= 750 && mx <= 950 && my >= 480 && my <= 526) {
           this.audio.playSound('click');
-          this.state = GameState.MENU;
+          this._returnToMenu();
           return;
         }
       }
@@ -636,7 +652,7 @@ export class GameEngine {
       }
       if (this.input.wasKeyJustPressed('KeyM')) {
         this.audio.playSound('click');
-        this.state = GameState.MENU;
+        this._returnToMenu();
         return;
       }
 
@@ -652,7 +668,7 @@ export class GameEngine {
         // MAIN MENU (M) button (620..820, 404..450)
         if (mx >= 620 && mx <= 820 && my >= 404 && my <= 450) {
           this.audio.playSound('click');
-          this.state = GameState.MENU;
+          this._returnToMenu();
         }
       }
     }
