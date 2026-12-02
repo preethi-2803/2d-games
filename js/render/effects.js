@@ -28,13 +28,12 @@ export class EffectsSystem {
   }
 
   /**
-   * Updates particles and screen shake using delta time.
-   * Called only during PLAYING so PAUSED freezes gameplay effects.
+   * Advances existing particles and shake decay using delta time without spawning
+   * any new ambient effects. Used in completion states as well as PLAYING.
    */
-  update(dt, pressureSystem = null, obstacles = null, resonance = null) {
+  updateParticles(dt) {
     if (!Number.isFinite(dt) || dt <= 0) return;
 
-    // Update active particles in-place
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -50,6 +49,15 @@ export class EffectsSystem {
     if (this.shakeTime > 0) {
       this.shakeTime = Math.max(0, this.shakeTime - dt);
     }
+  }
+
+  /**
+   * Updates particles, shake, and ambient workshop emissions during PLAYING.
+   */
+  update(dt, pressureSystem = null, obstacles = null, resonance = null) {
+    if (!Number.isFinite(dt) || dt <= 0) return;
+
+    this.updateParticles(dt);
 
     // Subtle boiler steam emission near pressure gauge (top-right) & venting
     if (pressureSystem) {

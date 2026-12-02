@@ -551,6 +551,7 @@ export class GameEngine {
     }
 
     if (this.state === GameState.LEVEL_COMPLETE) {
+      this.renderer.effects.updateParticles(dt);
       this.renderer.effects.updateOverlayFade(dt, true);
       if (this.input.wasKeyJustPressed('KeyR')) {
         this.resetLevel();
@@ -582,6 +583,7 @@ export class GameEngine {
     }
 
     if (this.state === GameState.GAME_COMPLETED) {
+      this.renderer.effects.updateParticles(dt);
       this.renderer.effects.updateOverlayFade(dt, true);
       if (this.input.wasKeyJustPressed('KeyR')) {
         this.audio.playSound('click');
