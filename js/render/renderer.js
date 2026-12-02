@@ -184,6 +184,8 @@ export class Renderer {
       this._drawLevelSelect(ctx, w, h, levelSelectInfo);
     } else if (state === 'ACHIEVEMENTS' && resourceInfo?.achievements) {
       this._drawAchievements(ctx, w, h, resourceInfo.achievements);
+    } else if (state === 'GAME_COMPLETED') {
+      this._drawGameCompleted(ctx, w, h, levelSelectInfo, resourceInfo);
     } else if (state === 'PAUSED') {
       ctx.fillStyle = 'rgba(12, 9, 6, 0.6)';
       ctx.fillRect(0, 0, w, h);
@@ -378,5 +380,72 @@ export class Renderer {
     ctx.fillStyle = '#e8dcc4';
     ctx.font = 'bold 16px "Segoe UI", sans-serif';
     ctx.fillText('BACK (ESC)', w / 2, 587);
+  }
+
+  _drawGameCompleted(ctx, w, h, levelSelectInfo, resourceInfo) {
+    ctx.fillStyle = 'rgba(10, 8, 5, 0.88)';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 34px "Segoe UI", sans-serif';
+    ctx.fillText('GRAND LUTHIER — ALL 10 BENCH TRIALS COMPLETE!', w / 2, 165);
+
+    ctx.fillStyle = '#5eead4';
+    ctx.font = 'bold 16px "Segoe UI", sans-serif';
+    ctx.fillText('The Steampunk Acoustic Workshop Is Fully Tuned & Bridged', w / 2, 200);
+
+    const res = resourceInfo?.completionResult;
+    if (res) {
+      const starStr =
+        '★'.repeat(res.stars) + '☆'.repeat(Math.max(0, 3 - res.stars));
+      ctx.fillStyle = '#fde047';
+      ctx.font = 'bold 32px "Segoe UI", sans-serif';
+      ctx.fillText(starStr, w / 2, 250);
+
+      ctx.fillStyle = '#e8dcc4';
+      ctx.font = 'bold 20px "Segoe UI", sans-serif';
+      ctx.fillText(
+        `FINAL TRIAL SCORE: ${res.score}   (BEST: ${res.bestScore})`,
+        w / 2,
+        290
+      );
+    }
+
+    const totalStars = levelSelectInfo?.totalStars ?? 0;
+    const maxStars = levelSelectInfo?.maxStars ?? 30;
+    const achs = resourceInfo?.achievements || [];
+    const unlockedCount = achs.filter((a) => a.unlocked).length;
+
+    ctx.fillStyle = '#c89d66';
+    ctx.font = 'bold 16px "Segoe UI", sans-serif';
+    ctx.fillText(
+      `WORKSHOP STARS: ${totalStars} / ${maxStars} ★     |     ACHIEVEMENTS: ${unlockedCount} / ${achs.length}`,
+      w / 2,
+      340
+    );
+
+    if (res && res.newlyUnlockedAchievements.length > 0) {
+      ctx.fillStyle = '#5eead4';
+      ctx.font = 'bold 14px "Segoe UI", sans-serif';
+      const names = res.newlyUnlockedAchievements.map((a) => a.title).join('  •  ');
+      ctx.fillText(`NEW ACHIEVEMENT: ${names}`, w / 2, 376);
+    }
+
+    // Buttons: REPLAY (250..450), LEVEL SELECT (490..710), MAIN MENU (750..950) at y=480..526
+    const drawBtn = (x, bw, label, border) => {
+      ctx.fillStyle = '#2d2219';
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 2;
+      ctx.fillRect(x, 480, bw, 46);
+      ctx.strokeRect(x, 480, bw, 46);
+      ctx.fillStyle = '#e8dcc4';
+      ctx.font = 'bold 15px "Segoe UI", sans-serif';
+      ctx.fillText(label, x + bw / 2, 509);
+    };
+
+    drawBtn(250, 200, 'REPLAY LEVEL 10 (R)', '#d4a259');
+    drawBtn(490, 220, 'LEVEL SELECT (L)', '#fde047');
+    drawBtn(750, 200, 'MAIN MENU (M)', '#c89d66');
   }
 }

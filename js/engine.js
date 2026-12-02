@@ -23,6 +23,7 @@ export const GameState = {
   PLAYING: 'PLAYING',
   PAUSED: 'PAUSED',
   LEVEL_COMPLETE: 'LEVEL_COMPLETE',
+  GAME_COMPLETED: 'GAME_COMPLETED',
   GAME_OVER: 'GAME_OVER',
 };
 
@@ -487,7 +488,8 @@ export class GameEngine {
         });
 
         this.audio.playSound('complete');
-        this.state = GameState.LEVEL_COMPLETE;
+        const isFinalLevel = this.currentLevelIndex === LEVELS.length - 1;
+        this.state = isFinalLevel ? GameState.GAME_COMPLETED : GameState.LEVEL_COMPLETE;
         return;
       }
 
@@ -562,6 +564,50 @@ export class GameEngine {
       return;
     }
 
+    if (this.state === GameState.GAME_COMPLETED) {
+      if (this.input.wasKeyJustPressed('KeyR')) {
+        this.audio.playSound('click');
+        this.resetLevel();
+        return;
+      }
+      if (this.input.wasKeyJustPressed('KeyL')) {
+        this.audio.playSound('click');
+        this.selectedLevelSlot = 0;
+        this.state = GameState.LEVEL_SELECT;
+        return;
+      }
+      if (this.input.wasKeyJustPressed('KeyM') || this.input.wasKeyJustPressed('Escape')) {
+        this.audio.playSound('click');
+        this.state = GameState.MENU;
+        return;
+      }
+
+      if (this.input.mouse.justPressed) {
+        const mx = this.input.mouse.x;
+        const my = this.input.mouse.y;
+        // REPLAY button (250..450, 480..526)
+        if (mx >= 250 && mx <= 450 && my >= 480 && my <= 526) {
+          this.audio.playSound('click');
+          this.resetLevel();
+          return;
+        }
+        // LEVEL SELECT button (490..710, 480..526)
+        if (mx >= 490 && mx <= 710 && my >= 480 && my <= 526) {
+          this.audio.playSound('click');
+          this.selectedLevelSlot = 0;
+          this.state = GameState.LEVEL_SELECT;
+          return;
+        }
+        // MAIN MENU button (750..950, 480..526)
+        if (mx >= 750 && mx <= 950 && my >= 480 && my <= 526) {
+          this.audio.playSound('click');
+          this.state = GameState.MENU;
+          return;
+        }
+      }
+      return;
+    }
+
     if (this.state === GameState.GAME_OVER) {
       if (this.input.wasKeyJustPressed('KeyR')) {
         this.resetLevel();
@@ -590,6 +636,11 @@ export class GameEngine {
         selectedLevelSlot: this.selectedLevelSlot,
         availableLevels: LEVELS.length,
         levelStars: LEVELS.map((lvl) => this.progression.getLevelRecord(lvl.id).bestStars),
+        totalStars: LEVELS.reduce(
+          (sum, lvl) => sum + this.progression.getLevelRecord(lvl.id).bestStars,
+          0
+        ),
+        maxStars: LEVELS.length * 3,
       },
       this.resonance,
       this.elapsedTime,
