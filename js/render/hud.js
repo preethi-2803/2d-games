@@ -1,383 +1,422 @@
 /**
  * HudRenderer
- * Draws the brass steampunk pressure gauge, percentage readout,
- * normal/warning/critical states, and redline warning banner.
+ * Draws adventure platformer HUD: level title & objective, vector health hearts,
+ * collectible counters, puzzle progress, checkpoint status, timer, audio mute/pause
+ * buttons, interactive Resonance Dial panel, toast feedback, and mobile touch controls.
  */
 
+import { TOUCH_CONTROL_RECTS } from '../input.js';
+
+export const HUD_BUTTON_RECTS = {
+  pause: { x: 1094, y: 18, w: 40, h: 36 },
+  mute: { x: 1142, y: 18, w: 40, h: 36 },
+  tunerDialCenter: { x: 470, y: 315, r: 64 },
+  tunerClose: { x: 716, y: 204, w: 32, h: 28 },
+};
+
+export function drawVectorStar(ctx, cx, cy, outerR, filled = true) {
+  const innerR = outerR * 0.44;
+  ctx.save();
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const x = cx + Math.cos(a) * r;
+    const y = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = filled ? '#fde047' : '#2a2018';
+  ctx.fill();
+  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = filled ? '#f59e0b' : '#6b5a4a';
+  ctx.stroke();
+  ctx.restore();
+}
+
 export class HudRenderer {
-  render(ctx, canvasWidth, pressureSystem, tensionSystem = null, resonanceSystem = null, viaductLocked = false, resourceInfo = null) {
-    this._drawPressureGauge(ctx, canvasWidth - 110, 96, pressureSystem);
-    if (tensionSystem) {
-      this._drawTensionGauge(ctx, canvasWidth - 190, 178, tensionSystem);
+  render(ctx, canvasWidth, hudData) {
+    const {
+      level,
+      player,
+      resonance,
+      timeRemaining,
+      notesCollected,
+      totalNotes,
+      secretsCollected,
+      totalSecrets,
+      keysCount,
+      partsCount,
+      checkpointsActivated,
+      totalCheckpoints,
+      muted,
+      toast,
+      isTouchActive,
+    } = hudData;
+
+    this._drawTopLeftPanel(ctx, level, player, notesCollected, totalNotes, secretsCollected, totalSecrets, keysCount, partsCount, checkpointsActivated, totalCheckpoints);
+    this._drawTopCenterBanner(ctx, canvasWidth, level, timeRemaining, resonance);
+    this._drawTopRightButtons(ctx, muted);
+
+    const activeStation = resonance?.getActiveStation?.();
+    if (activeStation) {
+      this._drawResonanceStationOverlay(ctx, resonance, activeStation);
     }
-    if (resonanceSystem) {
-      this._drawResonanceTuner(ctx, 20, 40, resonanceSystem, viaductLocked);
+
+    if (toast && toast.timer > 0) {
+      this._drawToast(ctx, canvasWidth, toast);
     }
-    if (resourceInfo) {
-      this._drawResourceCounters(ctx, canvasWidth, resourceInfo, viaductLocked, pressureSystem, tensionSystem);
-    }
-    if (pressureSystem.isWarning && !pressureSystem.isOverloaded) {
-      this._drawWarningBanner(ctx, canvasWidth, pressureSystem);
+
+    if (isTouchActive) {
+      this._drawTouchControls(ctx);
     }
   }
 
-  _getHighPressureThreshold(tensionSystem, fallback = 45) {
-    const raw = tensionSystem?.config?.highPressureThreshold;
-    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || raw > 100) {
-      return fallback;
-    }
-    return raw;
-  }
-
-  _drawResourceCounters(ctx, canvasWidth, info, viaductLocked, pressureSystem, tensionSystem = null) {
-    const cx = canvasWidth / 2;
+  _drawHeart(ctx, cx, cy, filled) {
     ctx.save();
-    ctx.fillStyle = 'rgba(27, 20, 15, 0.86)';
-    ctx.strokeStyle = '#8c6239';
-    ctx.lineWidth = 2;
-    ctx.fillRect(cx - 135, 36, 270, 34);
-    ctx.strokeRect(cx - 135, 36, 270, 34);
-
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 14px "Segoe UI", sans-serif';
-
-    if (info.timeRemaining !== null) {
-      const t = info.timeRemaining;
-      ctx.fillStyle = t <= 7 ? '#ef4444' : t <= 15 ? '#f59e0b' : '#e8dcc4';
-      ctx.fillText(`TIME: ${t.toFixed(1)}s`, cx - 64, 58);
-    }
-
-    if (info.shotsRemaining !== null) {
-      const s = info.shotsRemaining;
-      ctx.fillStyle = s === 0 && !viaductLocked ? '#ef4444' : s <= 1 ? '#f59e0b' : '#5eead4';
-      ctx.fillText(`SHOTS: ${s}/${info.maxShots}`, cx + 64, 58);
-    }
-
-    if (info.shotsRemaining === 0 && !viaductLocked) {
-      ctx.fillStyle = '#ef4444';
-      ctx.font = 'bold 13px "Segoe UI", sans-serif';
-      ctx.fillText('NO SHOTS REMAINING', cx, 92);
-    } else if (pressureSystem.isVenting) {
-      ctx.fillStyle = '#7dd3fc';
-      ctx.font = 'bold 12px "Segoe UI", sans-serif';
-      ctx.fillText('VENTING PRESSURE (V)', cx, 92);
-    } else if (pressureSystem.pressure >= this._getHighPressureThreshold(tensionSystem, 45)) {
-      ctx.fillStyle = '#c89d66';
-      ctx.font = '11px "Segoe UI", sans-serif';
-      ctx.fillText('Hold V to Vent Pressure Faster', cx, 90);
-    }
-
+    ctx.beginPath();
+    ctx.moveTo(cx, cy + 7);
+    ctx.bezierCurveTo(cx - 12, cy - 2, cx - 10, cy - 11, cx, cy - 4);
+    ctx.bezierCurveTo(cx + 10, cy - 11, cx + 12, cy - 2, cx, cy + 7);
+    ctx.closePath();
+    ctx.fillStyle = filled ? '#ef4444' : '#2c1f1a';
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = filled ? '#fca5a5' : '#6b5a4a';
+    ctx.stroke();
     ctx.restore();
   }
 
-  _drawResonanceTuner(ctx, x, y, rs, viaductLocked) {
-    const targets = rs.getAllTargetStates();
-    const primary = targets[0];
-    if (!primary) return;
+  _drawNoteIcon(ctx, cx, cy) {
+    ctx.save();
+    ctx.fillStyle = '#5eead4';
+    ctx.strokeStyle = '#e8dcc4';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.ellipse(cx - 2, cy + 3, 4.5, 3.2, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx + 2, cy + 2);
+    ctx.lineTo(cx + 2, cy - 7);
+    ctx.lineTo(cx + 7, cy - 5);
+    ctx.stroke();
+    ctx.restore();
+  }
 
-    const cx = x + 66;
-    const cy = y + 66;
-    const radius = 52;
+  _drawKeyIcon(ctx, cx, cy) {
+    ctx.save();
+    ctx.strokeStyle = '#fde047';
+    ctx.fillStyle = '#d4a259';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(cx - 4, cy, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + 9, cy);
+    ctx.lineTo(cx + 9, cy + 4);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawTopLeftPanel(ctx, level, player, notesCollected, totalNotes, secretsCollected, totalSecrets, keysCount, partsCount, checkpointsActivated, totalCheckpoints) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(18, 13, 10, 0.85)';
+    ctx.strokeStyle = '#8c6239';
+    ctx.lineWidth = 2;
+    ctx.fillRect(16, 16, 330, 86);
+    ctx.strokeRect(16, 16, 330, 86);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 13px "Segoe UI", sans-serif';
+    ctx.fillText(level.name, 28, 36);
+
+    // Health Hearts
+    for (let i = 0; i < (player?.maxHealth ?? 3); i++) {
+      this._drawHeart(ctx, 40 + i * 26, 59, i < (player?.health ?? 0));
+    }
+
+    // Musical Notes count
+    this._drawNoteIcon(ctx, 134, 59);
+    ctx.fillStyle = '#e8dcc4';
+    ctx.font = 'bold 12px "Segoe UI", sans-serif';
+    ctx.fillText(`${notesCollected}/${totalNotes}`, 148, 63);
+
+    // Keys / Parts / Secrets
+    this._drawKeyIcon(ctx, 206, 59);
+    ctx.fillStyle = keysCount > 0 ? '#fde047' : '#9c8a78';
+    ctx.fillText(`x${keysCount}`, 221, 63);
+
+    ctx.fillStyle = partsCount > 0 ? '#fb923c' : '#9c8a78';
+    ctx.fillText(`COIL:${partsCount}`, 254, 63);
+
+    ctx.fillStyle = secretsCollected > 0 ? '#f472b6' : '#9c8a78';
+    ctx.font = 'bold 11px "Segoe UI", sans-serif';
+    ctx.fillText(`RELIC:${secretsCollected}/${totalSecrets}`, 28, 88);
+
+    ctx.fillStyle = checkpointsActivated > 0 ? '#5eead4' : '#9c8a78';
+    ctx.fillText(`CHKPT:${checkpointsActivated}/${totalCheckpoints}`, 134, 88);
+    ctx.restore();
+  }
+
+  _drawTopCenterBanner(ctx, canvasWidth, level, timeRemaining, resonance) {
+    const cx = canvasWidth / 2;
+    ctx.save();
+    ctx.fillStyle = 'rgba(18, 13, 10, 0.85)';
+    ctx.strokeStyle = '#8c6239';
+    ctx.lineWidth = 2;
+    ctx.fillRect(cx - 210, 16, 420, 62);
+    ctx.strokeRect(cx - 210, 16, 420, 62);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#c89d66';
+    ctx.font = '11px "Segoe UI", sans-serif';
+    ctx.fillText(level.objective, cx, 36);
+
+    const t = Math.max(0, Number(timeRemaining) || 0);
+    ctx.fillStyle = t <= 12 ? '#ef4444' : t <= 25 ? '#f59e0b' : '#e8dcc4';
+    ctx.font = 'bold 14px "Segoe UI", sans-serif';
+
+    const targets = resonance?.getAllTargetStates?.() || [];
+    if (targets.length > 0) {
+      const doneCount = targets.filter((s) => s.isActivated).length;
+      ctx.fillText(`TIME: ${t.toFixed(1)}s   |   TUNERS: ${doneCount}/${targets.length}`, cx, 62);
+    } else {
+      ctx.fillText(`TIME: ${t.toFixed(1)}s`, cx, 62);
+    }
+    ctx.restore();
+  }
+
+  _drawTopRightButtons(ctx, muted) {
+    // Pause icon button
+    const p = HUD_BUTTON_RECTS.pause;
+    ctx.save();
+    ctx.fillStyle = 'rgba(28, 20, 14, 0.9)';
+    ctx.strokeStyle = '#d4a259';
+    ctx.lineWidth = 2;
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+    ctx.strokeRect(p.x, p.y, p.w, p.h);
+    ctx.fillStyle = '#e8dcc4';
+    ctx.fillRect(p.x + 12, p.y + 9, 5, 18);
+    ctx.fillRect(p.x + 23, p.y + 9, 5, 18);
+
+    // Mute speaker icon button
+    const m = HUD_BUTTON_RECTS.mute;
+    ctx.fillStyle = 'rgba(28, 20, 14, 0.9)';
+    ctx.strokeStyle = muted ? '#ef4444' : '#5eead4';
+    ctx.fillRect(m.x, m.y, m.w, m.h);
+    ctx.strokeRect(m.x, m.y, m.w, m.h);
+    // Vector speaker cone
+    ctx.fillStyle = muted ? '#9c8a78' : '#e8dcc4';
+    ctx.beginPath();
+    ctx.moveTo(m.x + 9, m.y + 14);
+    ctx.lineTo(m.x + 15, m.y + 14);
+    ctx.lineTo(m.x + 22, m.y + 8);
+    ctx.lineTo(m.x + 22, m.y + 28);
+    ctx.lineTo(m.x + 15, m.y + 22);
+    ctx.lineTo(m.x + 9, m.y + 22);
+    ctx.closePath();
+    ctx.fill();
+    if (muted) {
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(m.x + 26, m.y + 12);
+      ctx.lineTo(m.x + 34, m.y + 24);
+      ctx.moveTo(m.x + 34, m.y + 12);
+      ctx.lineTo(m.x + 26, m.y + 24);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#5eead4';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(m.x + 23, m.y + 18, 5, -0.7, 0.7);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawResonanceStationOverlay(ctx, rs, station) {
+    const target = rs.getTargetState(station.linkedMechanismId);
+    if (!target) return;
+
+    const panelX = 365;
+    const panelY = 194;
+    const panelW = 470;
+    const panelH = 232;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(18, 13, 10, 0.94)';
+    ctx.strokeStyle = target.isActivated ? '#5eead4' : '#fde047';
+    ctx.lineWidth = 3;
+    ctx.fillRect(panelX, panelY, panelW, panelH);
+    ctx.strokeRect(panelX, panelY, panelW, panelH);
+
+    // Header
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#fde047';
+    ctx.font = 'bold 15px "Segoe UI", sans-serif';
+    ctx.fillText(station.label.toUpperCase(), panelX + 20, panelY + 28);
+
+    // Close button (X)
+    const cb = HUD_BUTTON_RECTS.tunerClose;
+    ctx.fillStyle = '#3a221c';
+    ctx.strokeStyle = '#d4a259';
+    ctx.lineWidth = 1.8;
+    ctx.fillRect(cb.x, cb.y, cb.w, cb.h);
+    ctx.strokeRect(cb.x, cb.y, cb.w, cb.h);
+    ctx.strokeStyle = '#e8dcc4';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(cb.x + 9, cb.y + 7);
+    ctx.lineTo(cb.x + cb.w - 9, cb.y + cb.h - 7);
+    ctx.moveTo(cb.x + cb.w - 9, cb.y + 7);
+    ctx.lineTo(cb.x + 9, cb.y + cb.h - 7);
+    ctx.stroke();
+
+    // Dial circle
+    const { x: cx, y: cy, r: radius } = HUD_BUTTON_RECTS.tunerDialCenter;
     const startAngle = Math.PI * 0.75;
     const totalSweep = Math.PI * 1.5;
     const freqToAngle = (f) =>
       startAngle + ((f - rs.minFrequency) / (rs.maxFrequency - rs.minFrequency)) * totalSweep;
 
-    ctx.save();
-
-    // Outer brass bezel
     ctx.beginPath();
     ctx.arc(cx, cy, radius + 7, 0, Math.PI * 2);
     ctx.fillStyle = '#5c4028';
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = primary.isActivated ? '#fde047' : '#d4a259';
+    ctx.strokeStyle = target.isActivated ? '#5eead4' : '#d4a259';
+    ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // Dial face
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fillStyle = '#1b140f';
+    ctx.fillStyle = '#140f0b';
     ctx.fill();
 
-    // Tick marks (200 to 800 Hz every 50 Hz)
-    for (let f = rs.minFrequency; f <= rs.maxFrequency; f += 50) {
-      const a = freqToAngle(f);
-      const isMajor = f % 200 === 0;
-      const rIn = isMajor ? radius - 11 : radius - 7;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(a) * rIn, cy + Math.sin(a) * rIn);
-      ctx.lineTo(cx + Math.cos(a) * (radius - 2), cy + Math.sin(a) * (radius - 2));
-      ctx.strokeStyle = isMajor ? '#e8dcc4' : '#8c6239';
-      ctx.lineWidth = isMajor ? 2 : 1;
-      ctx.stroke();
-
-      if (isMajor) {
-        ctx.fillStyle = '#c89d66';
-        ctx.font = 'bold 9px "Segoe UI", sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(
-          `${f}`,
-          cx + Math.cos(a) * (radius - 20),
-          cy + Math.sin(a) * (radius - 20) + 3
-        );
-      }
-    }
-
-    // Target frequency marker
-    const targetAngle = freqToAngle(primary.targetFrequency);
+    // Target dot
+    const targetAng = freqToAngle(target.targetFrequency);
     ctx.beginPath();
-    ctx.arc(
-      cx + Math.cos(targetAngle) * (radius - 4),
-      cy + Math.sin(targetAngle) * (radius - 4),
-      4,
-      0,
-      Math.PI * 2
-    );
+    ctx.arc(cx + Math.cos(targetAng) * (radius - 6), cy + Math.sin(targetAng) * (radius - 6), 5, 0, Math.PI * 2);
     ctx.fillStyle = '#5eead4';
     ctx.fill();
 
-    // Harmonic lock progress arc (outer rim)
-    if (primary.lockProgress > 0) {
+    // Lock progress arc
+    if (target.lockProgress > 0) {
       ctx.beginPath();
-      ctx.arc(
-        cx,
-        cy,
-        radius + 4,
-        -Math.PI / 2,
-        -Math.PI / 2 + Math.PI * 2 * primary.lockProgress
-      );
+      ctx.arc(cx, cy, radius + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * target.lockProgress);
       ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.5;
       ctx.stroke();
     }
 
-    // Current frequency needle
-    const curAngle = freqToAngle(rs.frequency);
+    // Current needle
+    const curAng = freqToAngle(station.frequency);
     ctx.beginPath();
     ctx.moveTo(cx, cy);
-    ctx.lineTo(
-      cx + Math.cos(curAngle) * (radius - 12),
-      cy + Math.sin(curAngle) * (radius - 12)
-    );
-    ctx.strokeStyle = primary.isActivated ? '#fde047' : '#e8dcc4';
-    ctx.lineWidth = 2.5;
+    ctx.lineTo(cx + Math.cos(curAng) * (radius - 12), cy + Math.sin(curAng) * (radius - 12));
+    ctx.strokeStyle = target.isActivated ? '#5eead4' : '#e8dcc4';
+    ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Center brass cap
     ctx.beginPath();
     ctx.arc(cx, cy, 5, 0, Math.PI * 2);
     ctx.fillStyle = '#d4a259';
     ctx.fill();
 
-    // Side readout panel
-    const rx = cx + radius + 18;
-    const freqText = Number.isFinite(rs.frequency) ? `${rs.frequency.toFixed(1)} Hz` : '-- Hz';
-    const targetText = Number.isFinite(primary.targetFrequency) ? `${primary.targetFrequency.toFixed(1)} Hz` : '-- Hz';
-    const mismatchText = Number.isFinite(primary.mismatch) ? primary.mismatch.toFixed(1) : '--';
+    // Readouts right of dial
+    const rx = cx + radius + 28;
+    const freqText = Number.isFinite(station.frequency) ? `${station.frequency.toFixed(1)} Hz` : '-- Hz';
+    const targetText = Number.isFinite(target.targetFrequency) ? `${target.targetFrequency.toFixed(1)} Hz` : '-- Hz';
+    const mismatchText = Number.isFinite(target.mismatch) ? target.mismatch.toFixed(1) : '--';
 
     ctx.textAlign = 'left';
     ctx.fillStyle = '#e8dcc4';
-    ctx.font = 'bold 14px "Segoe UI", sans-serif';
-    ctx.fillText(`FREQ: ${freqText}`, rx, cy - 18);
+    ctx.font = 'bold 17px "Segoe UI", sans-serif';
+    ctx.fillText(`FREQ: ${freqText}`, rx, cy - 34);
 
     ctx.fillStyle = '#5eead4';
-    ctx.font = 'bold 12px "Segoe UI", sans-serif';
-    ctx.fillText(`TARGET: ${targetText}`, rx, cy + 2);
+    ctx.font = 'bold 14px "Segoe UI", sans-serif';
+    ctx.fillText(`TARGET: ${targetText}`, rx, cy - 10);
 
-    // Resonance strength bar with activation threshold marker
-    const barW = 130;
+    // Strength bar
+    const barW = 215;
     ctx.fillStyle = '#120d0a';
-    ctx.fillRect(rx, cy + 12, barW, 8);
-    ctx.fillStyle = primary.isActivated
-      ? '#fde047'
-      : primary.resonanceStrength >= primary.activationThreshold
-        ? '#5eead4'
-        : primary.isResonating
-          ? '#38bdf8'
-          : '#f59e0b';
-    ctx.fillRect(rx, cy + 12, barW * primary.resonanceStrength, 8);
-
-    // Threshold tick on bar
-    const threshX = rx + barW * primary.activationThreshold;
+    ctx.fillRect(rx, cy + 4, barW, 12);
+    ctx.fillStyle = target.isActivated
+      ? '#5eead4'
+      : target.resonanceStrength >= target.activationThreshold
+        ? '#fde047'
+        : '#f59e0b';
+    ctx.fillRect(rx, cy + 4, barW * target.resonanceStrength, 12);
     ctx.fillStyle = '#e8dcc4';
-    ctx.fillRect(threshX - 1, cy + 10, 2, 12);
+    ctx.fillRect(rx + barW * target.activationThreshold - 1, cy + 2, 2, 16);
 
-    const statusText = !viaductLocked
-      ? 'STEP 1: Aim & Fire (Click / Space)'
-      : !primary.pathValid
-        ? this._getBlockedPathStatus(rs)
-        : primary.pathAttenuation < primary.activationThreshold
-          ? `SIGNAL WEAK (${Math.round(primary.pathAttenuation * 100)}%) — Vent Tension!`
-          : primary.lockProgress > 0
-            ? `HOLD STEADY — LOCKING ${Math.round(primary.lockProgress * 100)}%`
-            : primary.isResonating
-              ? `STEP 2: Approaching (${mismatchText} Hz off)`
-              : `STEP 2: Tune Dial (Sig ${Math.round(primary.pathAttenuation * 100)}%)`;
+    const links = Array.isArray(rs.acousticLinks) ? rs.acousticLinks : [];
+    const hasBroken = links.some((l) => l.isBroken);
+    const hasBlocked = links.some((l) => l.blockedByObstacle);
 
-    ctx.fillStyle = primary.lockProgress > 0 ? '#fde047' : viaductLocked ? '#c89d66' : '#8c6239';
+    const status = target.isActivated
+      ? 'MECHANISM SYNCHRONIZED!'
+      : !target.pathValid
+        ? hasBroken
+          ? 'STRING BROKEN — Repair with Coil!'
+          : hasBlocked
+            ? 'WAITING FOR SHUTTER TO OPEN'
+            : 'NO ACOUSTIC ROUTE'
+        : target.lockProgress > 0
+          ? `HOLD STEADY — SYNCING ${Math.round(target.lockProgress * 100)}%`
+          : `Mismatch: ${mismatchText} Hz off`;
+
+    ctx.fillStyle = target.isActivated ? '#5eead4' : target.lockProgress > 0 ? '#fde047' : '#c89d66';
+    ctx.font = 'bold 12px "Segoe UI", sans-serif';
+    ctx.fillText(status, rx, cy + 38);
+
+    ctx.fillStyle = '#9c8a78';
     ctx.font = '11px "Segoe UI", sans-serif';
-    ctx.fillText(statusText, rx, cy + 36);
-
+    ctx.fillText('Q / E: Tune (±5 Hz)  |  Shift + Q/E or Wheel: ±1 Hz', panelX + 20, panelY + panelH - 30);
+    ctx.fillText('Drag Dial Smoothly  |  Space / Esc / Move Away to Exit', panelX + 20, panelY + panelH - 13);
     ctx.restore();
   }
 
-  _getBlockedPathStatus(rs) {
-    const links = Array.isArray(rs?.acousticLinks) ? rs.acousticLinks : [];
-    const hasSnappedString = links.some((link) => Boolean(link?.isSnapped));
-    if (hasSnappedString) {
-      return 'STRING SNAPPED — Vent to Recover';
-    }
-    const hasObstacleBlock = links.some((link) => Boolean(link?.blockedByObstacle));
-    if (hasObstacleBlock) {
-      return 'WAITING FOR SHUTTER / GEAR';
-    }
-    return 'NO ACOUSTIC PATH';
-  }
-
-  _drawTensionGauge(ctx, x, y, ts) {
-    const w = 160;
-    const h = 14;
-    const pct = Math.round(ts.tension);
-    const warningThreshold = this._getHighPressureThreshold(ts, 45);
-
-    let barColor = '#5eead4';
-    if (ts.isBlocking()) {
-      barColor = '#ef4444';
-    } else if (ts.tension >= warningThreshold) {
-      barColor = '#f59e0b';
-    }
-
+  _drawToast(ctx, canvasWidth, toast) {
+    const alpha = Math.min(1, toast.timer * 2);
     ctx.save();
-    ctx.fillStyle = '#1b140f';
-    ctx.strokeStyle = '#8c6239';
+    ctx.globalAlpha = alpha;
+    ctx.font = 'bold 13px "Segoe UI", sans-serif';
+    const w = Math.max(180, ctx.measureText(toast.text).width + 28);
+    ctx.fillStyle = 'rgba(18, 13, 10, 0.9)';
+    ctx.strokeStyle = toast.color || '#5eead4';
     ctx.lineWidth = 2;
-    ctx.fillRect(x, y, w, h);
-    ctx.strokeRect(x, y, w, h);
-
-    ctx.fillStyle = barColor;
-    ctx.fillRect(x + 2, y + 2, ((w - 4) * Math.min(100, ts.tension)) / 100, h - 4);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = '#c89d66';
-    ctx.font = 'bold 11px "Segoe UI", sans-serif';
-    ctx.fillText(`TENSION: ${pct}%${ts.isBlocking() ? ' (BLOCKING)' : ''}`, x, y - 5);
+    ctx.fillRect(canvasWidth / 2 - w / 2, 102, w, 30);
+    ctx.strokeRect(canvasWidth / 2 - w / 2, 102, w, 30);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = toast.color || '#5eead4';
+    ctx.fillText(toast.text, canvasWidth / 2, 122);
     ctx.restore();
   }
 
-  _drawPressureGauge(ctx, cx, cy, ps) {
-    const radius = 56;
-    const pct = Math.round(ps.pressure);
-
-    ctx.save();
-
-    // Outer brass bezel
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius + 7, 0, Math.PI * 2);
-    ctx.fillStyle = '#5c4028';
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#d4a259';
-    ctx.stroke();
-
-    // Dial face
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fillStyle = '#1b140f';
-    ctx.fill();
-
-    // Gauge arc range: 135 deg to 405 deg (270 deg sweep)
-    const startAngle = Math.PI * 0.75;
-    const totalSweep = Math.PI * 1.5;
-
-    // Background track
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius - 10, startAngle, startAngle + totalSweep);
-    ctx.strokeStyle = '#33261c';
-    ctx.lineWidth = 8;
-    ctx.stroke();
-
-    // Redline zone (configured threshold - 100%)
-    const rawThresh = Number(ps?.config?.redlineThreshold);
-    const redlinePct = Number.isFinite(rawThresh)
-      ? Math.max(0, Math.min(100, rawThresh))
-      : 85;
-    const redStart = startAngle + totalSweep * (redlinePct / 100);
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius - 10, redStart, startAngle + totalSweep);
-    ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
-    ctx.lineWidth = 8;
-    ctx.stroke();
-
-    // Active pressure arc
-    const fillRatio = Math.max(0, Math.min(1, ps.pressure / 100));
-    if (fillRatio > 0) {
-      let arcColor = '#5eead4'; // Normal
-      if (ps.isOverloaded || ps.getRedlineProgress() > 0.5) {
-        arcColor = '#ef4444'; // Critical
-      } else if (ps.isWarning) {
-        arcColor = '#f59e0b'; // Warning
-      }
-
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius - 10, startAngle, startAngle + totalSweep * fillRatio);
-      ctx.strokeStyle = arcColor;
-      ctx.lineWidth = 8;
-      ctx.stroke();
-    }
-
-    // Needle
-    const needleAngle = startAngle + totalSweep * fillRatio;
-    ctx.beginPath();
-    ctx.moveTo(cx, cy);
-    ctx.lineTo(
-      cx + Math.cos(needleAngle) * (radius - 16),
-      cy + Math.sin(needleAngle) * (radius - 16)
-    );
-    ctx.strokeStyle = '#e8dcc4';
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-
-    // Center cap
-    ctx.beginPath();
-    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-    ctx.fillStyle = '#d4a259';
-    ctx.fill();
-
-    // Percentage readout
-    ctx.textAlign = 'center';
-    ctx.fillStyle = ps.isWarning ? '#fca5a5' : '#e8dcc4';
-    ctx.font = 'bold 15px "Segoe UI", sans-serif';
-    ctx.fillText(`${pct}%`, cx, cy + 28);
-
-    ctx.fillStyle = '#c89d66';
-    ctx.font = 'bold 11px "Segoe UI", sans-serif';
-    ctx.fillText('PRESSURE', cx, cy + 44);
-
-    ctx.restore();
-  }
-
-  _drawWarningBanner(ctx, canvasWidth, ps) {
-    const rawDuration = Number(ps?.config?.overloadDuration);
-    const overloadDuration = Number.isFinite(rawDuration) ? rawDuration : 2.5;
-    const rawTimer = Number(ps?.redlineTimer);
-    const redlineTimer = Number.isFinite(rawTimer) ? rawTimer : 0;
-    const remaining = Math.max(0, overloadDuration - redlineTimer).toFixed(1);
-
-    const rawThresh = Number(ps?.config?.redlineThreshold);
-    const redlinePct = Number.isFinite(rawThresh)
-      ? Math.max(0, Math.min(100, Math.round(rawThresh)))
-      : 85;
-
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#ef4444';
-    ctx.font = 'bold 18px "Segoe UI", sans-serif';
-    ctx.fillText(
-      `CRITICAL REDLINE (>${redlinePct}%) — VENTING REQUIRED (${remaining}s)`,
-      canvasWidth / 2,
-      114
-    );
-    ctx.restore();
+  _drawTouchControls(ctx) {
+    const drawBtn = (r, label, accent = '#d4a259') => {
+      ctx.save();
+      ctx.fillStyle = 'rgba(20, 15, 11, 0.65)';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.2;
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.strokeRect(r.x, r.y, r.w, r.h);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#e8dcc4';
+      ctx.font = 'bold 14px "Segoe UI", sans-serif';
+      ctx.fillText(label, r.x + r.w / 2, r.y + r.h / 2 + 5);
+      ctx.restore();
+    };
+    drawBtn(TOUCH_CONTROL_RECTS.left, 'LEFT');
+    drawBtn(TOUCH_CONTROL_RECTS.right, 'RIGHT');
+    drawBtn(TOUCH_CONTROL_RECTS.interact, 'USE', '#fde047');
+    drawBtn(TOUCH_CONTROL_RECTS.jump, 'JUMP', '#5eead4');
   }
 }

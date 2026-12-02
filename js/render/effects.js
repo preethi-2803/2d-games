@@ -1,10 +1,10 @@
 /**
  * EffectsSystem
- * Lightweight, bounded Canvas particle and restrained screen-shake manager
+ * Bounded Canvas particle, steam plume, and screen-shake manager
  * for G1465 – Luthier Theodolite. Uses delta time for all animations.
  */
 
-const MAX_PARTICLES = 140;
+const MAX_PARTICLES = 180;
 
 export class EffectsSystem {
   constructor() {
@@ -27,10 +27,6 @@ export class EffectsSystem {
     this._ambientAccum = 0;
   }
 
-  /**
-   * Advances existing particles and shake decay using delta time without spawning
-   * any new ambient effects. Used in completion states as well as PLAYING.
-   */
   updateParticles(dt) {
     if (!Number.isFinite(dt) || dt <= 0) return;
 
@@ -51,79 +47,75 @@ export class EffectsSystem {
     }
   }
 
-  /**
-   * Updates particles, shake, and ambient workshop emissions during PLAYING.
-   */
-  update(dt, pressureSystem = null, obstacles = null, resonance = null) {
+  update(dt, obstacles = null, resonance = null) {
     if (!Number.isFinite(dt) || dt <= 0) return;
 
     this.updateParticles(dt);
 
-    // Subtle boiler steam emission from overhead workshop pipe valve (clear of HUD gauges)
-    if (pressureSystem) {
-      const pNorm = Math.max(0, Math.min(1, pressureSystem.pressure / 100));
-      const rate = pressureSystem.isVenting ? 26 : pNorm > 0.25 ? 4 + pNorm * 10 : 0;
-      if (rate > 0) {
-        this._steamAccum += rate * dt;
-        while (this._steamAccum >= 1) {
-          this._steamAccum -= 1;
-          this.spawnParticle({
-            x: 960 + (Math.random() - 0.5) * 20,
-            y: 62,
-            vx: (Math.random() - 0.5) * 18,
-            vy: -28 - Math.random() * 24,
-            gravity: -6,
-            size: pressureSystem.isWarning ? 5 : pressureSystem.isVenting ? 4.5 : 3.5,
-            life: 0.65 + Math.random() * 0.4,
-            color: pressureSystem.isWarning ? 'rgba(252, 165, 165, 0.45)' : 'rgba(232, 220, 196, 0.3)',
-            kind: 'steam',
-          });
-        }
-      }
-    }
-
-    // Subtle acoustic & gear ambient particles
-    this._ambientAccum += dt;
-    if (this._ambientAccum >= 0.16) {
-      this._ambientAccum = 0;
-
-      if (obstacles?.gears) {
-        for (const g of obstacles.gears) {
-          if (Math.random() < 0.45) {
+    // Emit subtle steam puffs from warning/active steam traps
+    if (obstacles?.steamTraps) {
+      this._steamAccum += dt;
+      if (this._steamAccum >= 0.08) {
+        this._steamAccum = 0;
+        for (const st of obstacles.steamTraps) {
+          if (st.isDisabled || st.state === 'idle') continue;
+          const count = st.state === 'active' ? 2 : 1;
+          for (let i = 0; i < count; i++) {
             this.spawnParticle({
-              x: g.x + Math.cos(g.angle) * (g.radius - 4),
-              y: g.y + Math.sin(g.angle) * (g.radius - 4),
-              vx: (Math.random() - 0.5) * 16,
-              vy: -12 - Math.random() * 14,
-              gravity: 20,
-              size: 2,
-              life: 0.4,
-              color: g.isWindowAligned ? 'rgba(94, 234, 212, 0.6)' : 'rgba(212, 162, 89, 0.45)',
-              kind: 'spark',
+              x: st.x + 8 + Math.random() * Math.max(8, st.width - 16),
+              y: st.y + st.height - 6,
+              vx: (Math.random() - 0.5) * 26,
+              vy: st.state === 'active' ? -150 - Math.random() * 80 : -45 - Math.random() * 25,
+              gravity: -10,
+              size: st.state === 'active' ? 6.5 : 3.2,
+              life: st.state === 'active' ? 0.58 : 0.4,
+              color: st.state === 'active' ? 'rgba(226, 232, 240, 0.55)' : 'rgba(251, 191, 36, 0.45)',
+              kind: 'steam',
             });
           }
         }
       }
+    }
 
-      if (resonance?.targets) {
+    // Subtle gear & tuning resonance sparkles
+    this._ambientAccum += dt;
+    if (this._ambientAccum >= 0.18) {
+      this._ambientAccum = 0;
+
+      if (obstacles?.gears) {
+        for (const g of obstacles.gears) {
+          if (g.isDisabled || Math.random() >= 0.35) continue;
+          this.spawnParticle({
+            x: g.x + Math.cos(g.angle) * (g.radius - 3),
+            y: g.y + Math.sin(g.angle) * (g.radius - 3),
+            vx: (Math.random() - 0.5) * 18,
+            vy: -15 - Math.random() * 14,
+            gravity: 28,
+            size: 2,
+            life: 0.35,
+            color: g.isWindowAligned ? 'rgba(94, 234, 212, 0.6)' : 'rgba(245, 158, 11, 0.5)',
+            kind: 'spark',
+          });
+        }
+      }
+
+      if (resonance?.targets && obstacles) {
         for (const t of resonance.targets.values()) {
-          if (t.isResonating && obstacles) {
-            const node = obstacles.getNode(t.id);
-            if (node) {
-              const a = Math.random() * Math.PI * 2;
-              this.spawnParticle({
-                x: node.x + Math.cos(a) * node.radius,
-                y: node.y + Math.sin(a) * node.radius,
-                vx: Math.cos(a) * 18,
-                vy: Math.sin(a) * 18,
-                gravity: 0,
-                size: 2.2,
-                life: 0.45,
-                color: t.lockProgress > 0 ? 'rgba(253, 224, 71, 0.8)' : 'rgba(94, 234, 212, 0.65)',
-                kind: 'pulse',
-              });
-            }
-          }
+          if (!t.isResonating) continue;
+          const node = obstacles.getNode(t.id);
+          if (!node) continue;
+          const a = Math.random() * Math.PI * 2;
+          this.spawnParticle({
+            x: node.x + Math.cos(a) * node.radius,
+            y: node.y + Math.sin(a) * node.radius,
+            vx: Math.cos(a) * 20,
+            vy: Math.sin(a) * 20,
+            gravity: 0,
+            size: 2.4,
+            life: 0.42,
+            color: t.isActivated || t.lockProgress > 0 ? 'rgba(253, 224, 71, 0.85)' : 'rgba(94, 234, 212, 0.65)',
+            kind: 'pulse',
+          });
         }
       }
     }
@@ -174,63 +166,43 @@ export class EffectsSystem {
     };
   }
 
-  emitShot(ox, oy, angle, hit, endX, endY) {
-    // Muzzle flash sparks
-    for (let i = 0; i < 6; i++) {
-      const spread = angle + (Math.random() - 0.5) * 0.5;
-      const spd = 45 + Math.random() * 75;
-      this.spawnParticle({
-        x: ox + Math.cos(angle) * 28,
-        y: oy + Math.sin(angle) * 28,
-        vx: Math.cos(spread) * spd,
-        vy: Math.sin(spread) * spd,
-        gravity: 40,
-        size: 2.5,
-        life: 0.25 + Math.random() * 0.15,
-        color: '#fde047',
-        kind: 'spark',
-      });
-    }
-
-    // Impact sparks at beam endpoint
-    if (Number.isFinite(endX) && Number.isFinite(endY)) {
-      const count = hit ? 12 : 8;
-      for (let i = 0; i < count; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const spd = 30 + Math.random() * 85;
-        this.spawnParticle({
-          x: endX,
-          y: endY,
-          vx: Math.cos(a) * spd,
-          vy: Math.sin(a) * spd,
-          gravity: 65,
-          size: hit ? 3 : 2.2,
-          life: 0.35 + Math.random() * 0.2,
-          color: hit ? '#5eead4' : '#f87171',
-          kind: 'spark',
-        });
-      }
-    }
-
-    this.triggerShake(hit ? 4.5 : 2.5, 0.16);
-  }
-
-  emitCompletionBurst(x, y) {
-    for (let i = 0; i < 24; i++) {
-      const a = (i / 24) * Math.PI * 2 + (Math.random() - 0.5) * 0.2;
-      const spd = 40 + Math.random() * 110;
+  emitBurst(x, y, color = '#5eead4', count = 12, speed = 85) {
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
+      const spd = 25 + Math.random() * speed;
       this.spawnParticle({
         x,
         y,
         vx: Math.cos(a) * spd,
-        vy: Math.sin(a) * spd,
-        gravity: 50,
-        size: 3 + Math.random() * 2,
-        life: 0.65 + Math.random() * 0.35,
-        color: i % 2 === 0 ? '#fde047' : '#5eead4',
+        vy: Math.sin(a) * spd - 18,
+        gravity: 95,
+        size: 2.2 + Math.random() * 1.8,
+        life: 0.32 + Math.random() * 0.25,
+        color,
         kind: 'spark',
       });
     }
+  }
+
+  emitDust(x, y, count = 6) {
+    for (let i = 0; i < count; i++) {
+      this.spawnParticle({
+        x: x + (Math.random() - 0.5) * 18,
+        y,
+        vx: (Math.random() - 0.5) * 65,
+        vy: -12 - Math.random() * 35,
+        gravity: 40,
+        size: 3 + Math.random() * 2,
+        life: 0.26 + Math.random() * 0.16,
+        color: 'rgba(200, 157, 102, 0.55)',
+        kind: 'steam',
+      });
+    }
+  }
+
+  emitCompletionBurst(x, y) {
+    this.emitBurst(x, y, '#fde047', 20, 125);
+    this.emitBurst(x, y, '#5eead4', 14, 95);
     this.triggerShake(5.5, 0.24);
   }
 
@@ -243,7 +215,7 @@ export class EffectsSystem {
       ctx.globalAlpha = alpha;
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      const radius = p.kind === 'steam' ? p.size * (1.8 - alpha * 0.8) : p.size;
+      const radius = p.kind === 'steam' ? p.size * (1.7 - alpha * 0.7) : p.size;
       ctx.arc(p.x, p.y, Math.max(0.5, radius), 0, Math.PI * 2);
       ctx.fill();
     }

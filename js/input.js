@@ -1,8 +1,19 @@
 /**
  * InputHandler
- * Captures and normalizes keyboard and mouse/pointer input
+ * Captures and normalizes keyboard, mouse, and touch input
  * into 1200x700 canvas coordinates and player intent.
  */
+
+export const TOUCH_CONTROL_RECTS = {
+  left: { x: 26, y: 584, w: 78, h: 78 },
+  right: { x: 118, y: 584, w: 78, h: 78 },
+  interact: { x: 996, y: 584, w: 78, h: 78 },
+  jump: { x: 1090, y: 576, w: 86, h: 86 },
+};
+
+function pointInRect(px, py, r) {
+  return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+}
 
 export class InputHandler {
   /**
@@ -22,12 +33,27 @@ export class InputHandler {
     this.justPressedKeys = new Set();
     this.wheelDelta = 0;
 
+    this.isTouchActive = false;
+    this.activeTouches = new Map();
+    this.touchState = {
+      left: false,
+      right: false,
+      jumpDown: false,
+      jumpJustPressed: false,
+      interactJustPressed: false,
+      tap: null,
+    };
+    this._swipeStarts = new Map();
+
     this._onMouseMove = this._handleMouseMove.bind(this);
     this._onMouseDown = this._handleMouseDown.bind(this);
     this._onMouseUp = this._handleMouseUp.bind(this);
     this._onWheel = this._handleWheel.bind(this);
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onKeyUp = this._handleKeyUp.bind(this);
+    this._onTouchStart = this._handleTouchStart.bind(this);
+    this._onTouchMove = this._handleTouchMove.bind(this);
+    this._onTouchEnd = this._handleTouchEnd.bind(this);
     this._onBlur = this._handleBlur.bind(this);
 
     window.addEventListener('mousemove', this._onMouseMove);
@@ -36,16 +62,27 @@ export class InputHandler {
     window.addEventListener('mouseup', this._onMouseUp);
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
+    this.canvas.addEventListener('touchstart', this._onTouchStart, { passive: false });
+    this.canvas.addEventListener('touchmove', this._onTouchMove, { passive: false });
+    this.canvas.addEventListener('touchend', this._onTouchEnd, { passive: false });
+    this.canvas.addEventListener('touchcancel', this._onTouchEnd, { passive: false });
     window.addEventListener('blur', this._onBlur);
   }
 
-  _updateMousePosition(event) {
+  _clientToCanvas(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();
     const scaleX = rect.width > 0 ? this.canvas.width / rect.width : 1;
     const scaleY = rect.height > 0 ? this.canvas.height / rect.height : 1;
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY,
+    };
+  }
 
-    this.mouse.x = (event.clientX - rect.left) * scaleX;
-    this.mouse.y = (event.clientY - rect.top) * scaleY;
+  _updateMousePosition(event) {
+    const pos = this._clientToCanvas(event.clientX, event.clientY);
+    this.mouse.x = pos.x;
+    this.mouse.y = pos.y;
   }
 
   _handleMouseMove(event) {
@@ -69,6 +106,84 @@ export class InputHandler {
   _handleWheel(event) {
     event.preventDefault();
     this.wheelDelta += event.deltaY;
+  }
+
+  _handleTouchStart(event) {
+    if (typeof event.preventDefault === 'function') event.preventDefault();
+    this.isTouchActive = true;
+
+    const changed = event.changedTouches || [];
+    for (let i = 0; i < changed.length; i++) {
+      const t = changed[i];
+      const pos = this._clientToCanvas(t.clientX, t.clientY);
+      this.activeTouches.set(t.identifier, pos);
+      this._swipeStarts.set(t.identifier, { x: pos.x, y: pos.y, swiped: false });
+
+      this.mouse.x = pos.x;
+      this.mouse.y = pos.y;
+      this.mouse.isDown = true;
+      this.mouse.justPressed = true;
+
+      if (pointInRect(pos.x, pos.y, TOUCH_CONTROL_RECTS.jump)) {
+        if (!this.touchState.jumpDown) this.touchState.jumpJustPressed = true;
+        this.touchState.jumpDown = true;
+      } else if (pointInRect(pos.x, pos.y, TOUCH_CONTROL_RECTS.interact)) {
+        this.touchState.interactJustPressed = true;
+      } else if (
+        !pointInRect(pos.x, pos.y, TOUCH_CONTROL_RECTS.left) &&
+        !pointInRect(pos.x, pos.y, TOUCH_CONTROL_RECTS.right)
+      ) {
+        this.touchState.tap = { x: pos.x, y: pos.y };
+      }
+    }
+    this._recomputeTouchHold();
+  }
+
+  _handleTouchMove(event) {
+    if (typeof event.preventDefault === 'function') event.preventDefault();
+    const changed = event.changedTouches || [];
+    for (let i = 0; i < changed.length; i++) {
+      const t = changed[i];
+      const pos = this._clientToCanvas(t.clientX, t.clientY);
+      this.activeTouches.set(t.identifier, pos);
+      this.mouse.x = pos.x;
+      this.mouse.y = pos.y;
+
+      const start = this._swipeStarts.get(t.identifier);
+      if (start && !start.swiped && start.y - pos.y > 42 && Math.abs(pos.x - start.x) < 70) {
+        start.swiped = true;
+        this.touchState.jumpJustPressed = true;
+      }
+    }
+    this._recomputeTouchHold();
+  }
+
+  _handleTouchEnd(event) {
+    if (typeof event.preventDefault === 'function') event.preventDefault();
+    const changed = event.changedTouches || [];
+    for (let i = 0; i < changed.length; i++) {
+      const t = changed[i];
+      this.activeTouches.delete(t.identifier);
+      this._swipeStarts.delete(t.identifier);
+    }
+    if (this.activeTouches.size === 0) {
+      this.mouse.isDown = false;
+    }
+    this._recomputeTouchHold();
+  }
+
+  _recomputeTouchHold() {
+    let left = false;
+    let right = false;
+    let jump = false;
+    for (const pos of this.activeTouches.values()) {
+      if (pointInRect(pos.x, pos.y, TOUCH_CONTROL_RECTS.left)) left = true;
+      if (pointInRect(pos.x, pos.y, TOUCH_CONTROL_RECTS.right)) right = true;
+      if (pointInRect(pos.x, pos.y, TOUCH_CONTROL_RECTS.jump)) jump = true;
+    }
+    this.touchState.left = left;
+    this.touchState.right = right;
+    this.touchState.jumpDown = jump;
   }
 
   _handleKeyDown(event) {
@@ -111,11 +226,19 @@ export class InputHandler {
     this.mouse.isDown = false;
     this.mouse.justPressed = false;
     this.wheelDelta = 0;
+    this.activeTouches.clear();
+    this._swipeStarts.clear();
+    this.touchState.left = false;
+    this.touchState.right = false;
+    this.touchState.jumpDown = false;
+    this.touchState.jumpJustPressed = false;
+    this.touchState.interactJustPressed = false;
+    this.touchState.tap = null;
   }
 
   /**
    * Returns true while a key is held down.
-   * @param {string} code - KeyboardEvent.code (e.g. 'KeyA', 'ArrowLeft', 'Space')
+   * @param {string} code
    */
   isKeyDown(code) {
     return this.keys.has(code);
@@ -130,33 +253,41 @@ export class InputHandler {
   }
 
   /**
-   * Horizontal aiming input (-1 for left, +1 for right, 0 for neutral).
+   * Horizontal movement input (-1 left, +1 right, 0 neutral).
    */
   getHorizontalAxis() {
-    const left = this.isKeyDown('KeyA') || this.isKeyDown('ArrowLeft');
-    const right = this.isKeyDown('KeyD') || this.isKeyDown('ArrowRight');
+    const left =
+      this.isKeyDown('KeyA') ||
+      this.isKeyDown('ArrowLeft') ||
+      this.touchState.left;
+    const right =
+      this.isKeyDown('KeyD') ||
+      this.isKeyDown('ArrowRight') ||
+      this.touchState.right;
     return (right ? 1 : 0) - (left ? 1 : 0);
   }
 
-  /**
-   * Returns accumulated mouse wheel deltaY for the current frame.
-   */
+  wasJumpJustPressed() {
+    return this.wasKeyJustPressed('Space') || this.touchState.jumpJustPressed;
+  }
+
+  wasInteractJustPressed() {
+    return this.wasKeyJustPressed('KeyE') || this.touchState.interactJustPressed;
+  }
+
   getWheelDelta() {
     return this.wheelDelta;
   }
 
-  /**
-   * Clears per-frame edge-triggered states. Call at the end of each frame.
-   */
   endFrame() {
     this.mouse.justPressed = false;
     this.justPressedKeys.clear();
     this.wheelDelta = 0;
+    this.touchState.jumpJustPressed = false;
+    this.touchState.interactJustPressed = false;
+    this.touchState.tap = null;
   }
 
-  /**
-   * Removes all event listeners.
-   */
   destroy() {
     window.removeEventListener('mousemove', this._onMouseMove);
     this.canvas.removeEventListener('mousedown', this._onMouseDown);
@@ -164,6 +295,10 @@ export class InputHandler {
     window.removeEventListener('mouseup', this._onMouseUp);
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);
+    this.canvas.removeEventListener('touchstart', this._onTouchStart);
+    this.canvas.removeEventListener('touchmove', this._onTouchMove);
+    this.canvas.removeEventListener('touchend', this._onTouchEnd);
+    this.canvas.removeEventListener('touchcancel', this._onTouchEnd);
     window.removeEventListener('blur', this._onBlur);
   }
 }

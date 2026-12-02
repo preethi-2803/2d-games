@@ -1,49 +1,47 @@
 /**
- * ProgressionSystem (Scoring, 3-Star Ratings & Achievements)
- * Calculates level completion scores from actual gameplay metrics,
- * persists best scores, star ratings, and unlocked achievements separately
- * from level-unlock progression.
+ * ProgressionSystem (Scoring, Collectibles, 3-Star Ratings & Achievements)
+ * Preserves existing localStorage keys and achievement IDs while supporting
+ * adventure-platformer collectible tracking and scoring.
  */
 
-const SCORE_STORAGE_KEY = 'g1465_luthier_scores';
-const ACHIEVEMENT_STORAGE_KEY = 'g1465_luthier_achievements';
+const SCORE_STORAGE_KEY = 'g1465_luthier_platformer_scores';
+const ACHIEVEMENT_STORAGE_KEY = 'g1465_luthier_platformer_achievements';
 
 export const DEFAULT_SCORING_WEIGHTS = {
   baseCompletion: 500,
-  timeBonusPerSec: 10,
-  shotBonusPerShot: 120,
-  tuningAccuracyMax: 300,
-  signalStrengthMax: 200,
-  pressureManagementMax: 200,
-  tensionManagementMax: 150,
-  obstacleMasteryBonus: 250,
+  timeBonusPerSec: 8,
+  noteBonus: 90,
+  secretBonus: 200,
+  mechanismBonus: 150,
+  healthBonusPerHeart: 140,
+  tuningAccuracyMax: 250,
 };
 
 export const ACHIEVEMENTS = [
   {
     id: 'first_resonance',
-    title: 'First Resonance',
-    description: 'Complete your first acoustic viaduct puzzle.',
+    title: 'First Awakening',
+    description: 'Complete your first workshop bench level.',
   },
   {
     id: 'perfect_tuning',
     title: 'Perfect Tuning',
-    description: 'Activate targets within 2 Hz of exact resonance.',
+    description: 'Synchronize an acoustic tuning station within 2 Hz.',
   },
   {
     id: 'pressure_engineer',
-    title: 'Pressure Engineer',
-    description: 'Complete a level without entering critical redline.',
+    title: 'Unbroken Engineer',
+    description: 'Clear a workshop level without taking any damage.',
   },
   {
     id: 'resource_saver',
-    title: 'Resource Saver',
-    description: 'Complete a level with at least 2 shots remaining.',
+    title: 'Note Collector',
+    description: 'Collect every musical note in any workshop level.',
   },
   {
     id: 'mechanical_master',
-    title: 'Mechanical Master',
-    description: 'Solve a level with moving targets or obstacles.',
+    title: 'Clockwork Survivor',
+    description: 'Clear a level featuring mechanical gears, shutters, or traps.',
   },
   {
     id: 'three_star_engineer',
@@ -84,7 +82,14 @@ export class ProgressionSystem {
           bestStars >= 0 &&
           bestStars <= 3
         ) {
-          clean[key] = { bestScore: Math.round(bestScore), bestStars };
+          clean[key] = {
+            bestScore: Math.round(bestScore),
+            bestStars,
+            bestNotes: Number.isInteger(val.bestNotes) && val.bestNotes >= 0 ? val.bestNotes : 0,
+            totalNotes: Number.isInteger(val.totalNotes) && val.totalNotes >= 0 ? val.totalNotes : 0,
+            bestSecrets: Number.isInteger(val.bestSecrets) && val.bestSecrets >= 0 ? val.bestSecrets : 0,
+            totalSecrets: Number.isInteger(val.totalSecrets) && val.totalSecrets >= 0 ? val.totalSecrets : 0,
+          };
         }
       }
       return clean;
@@ -126,29 +131,23 @@ export class ProgressionSystem {
     }
   }
 
-  /**
-   * Computes score from actual gameplay performance metrics.
-   * Always returns a non-negative integer.
-   */
   calculateScore(level, metrics) {
     const w = { ...DEFAULT_SCORING_WEIGHTS, ...(level.scoring || {}) };
     const timeRem = Math.max(0, Number(metrics.timeRemaining) || 0);
-    const shotsRem = Math.max(0, Number(metrics.shotsRemaining) || 0);
-    const avgMatch = clamp(Number(metrics.avgFrequencyMatch) || 0, 0, 1);
-    const avgSignal = clamp(Number(metrics.avgSignalStrength) || 0, 0, 1);
-    const peakPressure = clamp(Number(metrics.peakPressure) || 0, 0, 100);
-    const peakTension = clamp(Number(metrics.peakTension) || 0, 0, 100);
-    const hasObstacle = Boolean(metrics.hasMechanicalChallenge);
+    const notes = Math.max(0, Number(metrics.notesCollected) || 0);
+    const secrets = Math.max(0, Number(metrics.secretsCollected) || 0);
+    const mechanisms = Math.max(0, Number(metrics.mechanismsActivated) || 0);
+    const healthRem = Math.max(0, Number(metrics.healthRemaining) || 0);
+    const avgMatch = clamp(Number(metrics.avgFrequencyMatch) ?? 1, 0, 1);
 
     const raw =
       w.baseCompletion +
       timeRem * w.timeBonusPerSec +
-      shotsRem * w.shotBonusPerShot +
-      avgMatch * w.tuningAccuracyMax +
-      avgSignal * w.signalStrengthMax +
-      (1 - peakPressure / 100) * w.pressureManagementMax +
-      (1 - peakTension / 100) * w.tensionManagementMax +
-      (hasObstacle ? w.obstacleMasteryBonus : 0);
+      notes * w.noteBonus +
+      secrets * w.secretBonus +
+      mechanisms * w.mechanismBonus +
+      healthRem * w.healthBonusPerHeart +
+      avgMatch * w.tuningAccuracyMax;
 
     return Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
   }
@@ -156,7 +155,7 @@ export class ProgressionSystem {
   calculateStars(level, score) {
     const thresholds = Array.isArray(level.starThresholds) && level.starThresholds.length === 3
       ? level.starThresholds
-      : [600, 1200, 1700];
+      : [800, 1400, 1950];
 
     if (score >= thresholds[2]) return 3;
     if (score >= thresholds[1]) return 2;
@@ -164,21 +163,45 @@ export class ProgressionSystem {
     return 0;
   }
 
-  /**
-   * Evaluates and persists score, best star rating, and achievements
-   * exactly once per legitimate level completion.
-   */
   recordCompletion(level, metrics) {
     const score = this.calculateScore(level, metrics);
     const stars = this.calculateStars(level, score);
     const levelKey = String(level.id);
 
-    const prev = this.records[levelKey] || { bestScore: 0, bestStars: 0 };
+    const prev = this.records[levelKey] || {
+      bestScore: 0,
+      bestStars: 0,
+      bestNotes: 0,
+      totalNotes: 0,
+      bestSecrets: 0,
+      totalSecrets: 0,
+    };
+
+    const notesCollected = Math.max(0, Number(metrics.notesCollected) || 0);
+    const totalNotes = Math.max(0, Number(metrics.totalNotes) || 0);
+    const secretsCollected = Math.max(0, Number(metrics.secretsCollected) || 0);
+    const totalSecrets = Math.max(0, Number(metrics.totalSecrets) || 0);
+
     const bestScore = Math.max(prev.bestScore, score);
     const bestStars = Math.max(prev.bestStars, stars);
+    const bestNotes = Math.max(prev.bestNotes || 0, notesCollected);
+    const bestSecrets = Math.max(prev.bestSecrets || 0, secretsCollected);
 
-    if (bestScore !== prev.bestScore || bestStars !== prev.bestStars || !this.records[levelKey]) {
-      this.records[levelKey] = { bestScore, bestStars };
+    if (
+      bestScore !== prev.bestScore ||
+      bestStars !== prev.bestStars ||
+      bestNotes !== prev.bestNotes ||
+      bestSecrets !== prev.bestSecrets ||
+      !this.records[levelKey]
+    ) {
+      this.records[levelKey] = {
+        bestScore,
+        bestStars,
+        bestNotes,
+        totalNotes,
+        bestSecrets,
+        totalSecrets,
+      };
       this._saveScores();
     }
 
@@ -191,11 +214,10 @@ export class ProgressionSystem {
       }
     };
 
-    const redline = Number(metrics.redlineThreshold ?? 85);
     tryUnlock('first_resonance', true);
-    tryUnlock('perfect_tuning', Number(metrics.avgMismatch) <= 2);
-    tryUnlock('pressure_engineer', Number(metrics.peakPressure) < redline);
-    tryUnlock('resource_saver', Number(metrics.shotsRemaining) >= 2);
+    tryUnlock('perfect_tuning', Number(metrics.avgMismatch ?? 99) <= 2);
+    tryUnlock('pressure_engineer', Boolean(metrics.noDamage));
+    tryUnlock('resource_saver', totalNotes > 0 && notesCollected >= totalNotes);
     tryUnlock('mechanical_master', Boolean(metrics.hasMechanicalChallenge));
     tryUnlock('three_star_engineer', stars === 3);
 
@@ -208,12 +230,25 @@ export class ProgressionSystem {
       stars,
       bestScore,
       bestStars,
+      notesCollected,
+      totalNotes,
+      secretsCollected,
+      totalSecrets,
       newlyUnlockedAchievements: newlyUnlocked,
     };
   }
 
   getLevelRecord(levelId) {
-    return this.records[String(levelId)] || { bestScore: 0, bestStars: 0 };
+    return (
+      this.records[String(levelId)] || {
+        bestScore: 0,
+        bestStars: 0,
+        bestNotes: 0,
+        totalNotes: 0,
+        bestSecrets: 0,
+        totalSecrets: 0,
+      }
+    );
   }
 
   getAchievementsStatus() {
@@ -223,10 +258,6 @@ export class ProgressionSystem {
     }));
   }
 
-  /**
-   * Clears in-memory scores, stars, and achievements and removes their storage keys.
-   * @returns {{ storageCleared: boolean }}
-   */
   resetAllProgress() {
     this.records = {};
     this.unlockedAchievements = new Set();

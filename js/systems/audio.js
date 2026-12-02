@@ -1,7 +1,7 @@
 /**
  * AudioSystem
  * Procedural Web Audio API synthesizer for G1465 – Luthier Theodolite.
- * Generates steampunk and acoustic sound effects without external audio files.
+ * Generates steampunk, platformer, and acoustic sound effects without external audio files.
  */
 
 export class AudioSystem {
@@ -55,6 +55,11 @@ export class AudioSystem {
     }
   }
 
+  toggleMute() {
+    this.setMuted(!this.muted);
+    return this.muted;
+  }
+
   setVolume(value) {
     const num = Number(value);
     this.volume = Number.isFinite(num) ? Math.max(0, Math.min(1, num)) : 0.6;
@@ -65,7 +70,6 @@ export class AudioSystem {
 
   /**
    * Plays a named procedural sound effect.
-   * @param {'click'|'aim'|'fire'|'vent'|'vibration'|'snap'|'resonance'|'complete'|'gameover'} name
    */
   playSound(name) {
     if (this.muted || !this.ctx || !this.masterGain || this.ctx.state !== 'running') {
@@ -75,7 +79,39 @@ export class AudioSystem {
     const now = this.ctx.currentTime;
     switch (name) {
       case 'click':
-        this._playTone(now, 880, 320, 0.045, 'triangle', 0.25);
+        this._playTone(now, 880, 320, 0.045, 'triangle', 0.22);
+        break;
+      case 'jump':
+        this._playTone(now, 240, 480, 0.12, 'triangle', 0.18);
+        break;
+      case 'land':
+        this._playTone(now, 150, 90, 0.06, 'sine', 0.14);
+        break;
+      case 'collect':
+        this._playTone(now, 659.25, 880, 0.12, 'sine', 0.2);
+        this._playTone(now + 0.06, 987.77, 1174.66, 0.14, 'triangle', 0.16);
+        break;
+      case 'interact':
+        this._playTone(now, 360, 520, 0.09, 'triangle', 0.2);
+        break;
+      case 'checkpoint':
+        this._playTone(now, 440, 440, 0.14, 'sine', 0.2);
+        this._playTone(now + 0.08, 659.25, 659.25, 0.24, 'sine', 0.2);
+        break;
+      case 'door':
+        this._playNoise(now, 0.22, 700, 'lowpass', 0.16);
+        this._playTone(now, 180, 260, 0.28, 'triangle', 0.2);
+        break;
+      case 'mechanism':
+        this._playTone(now, 300, 440, 0.15, 'triangle', 0.18);
+        this._playTone(now + 0.09, 440, 620, 0.18, 'sine', 0.18);
+        break;
+      case 'damage':
+        this._playNoise(now, 0.14, 1500, 'bandpass', 0.22);
+        this._playTone(now, 240, 110, 0.18, 'sawtooth', 0.2);
+        break;
+      case 'steam':
+        this._playNoise(now, 0.24, 1400, 'bandpass', 0.14);
         break;
       case 'aim':
         this._playTone(now, 240, 260, 0.03, 'sine', 0.08);
@@ -114,8 +150,6 @@ export class AudioSystem {
 
   /**
    * Plays a cooldown-gated pitch cue reflecting tuning accuracy (0..1).
-   * Prevents per-frame oscillator spam.
-   * @param {number} resonanceStrength
    */
   playTuningCue(resonanceStrength = 0) {
     if (this.muted || !this.ctx || !this.masterGain || this.ctx.state !== 'running') {

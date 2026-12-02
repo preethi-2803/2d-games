@@ -1,14 +1,14 @@
 /**
  * ResonanceSystem
- * Manages acoustic frequency tuning (200-800 Hz), real acoustic wave propagation
- * through connected strings and soundboards, path attenuation, and target activation.
- * Conceptually separate from ViaductSystem laser raycasting and AudioContext.
+ * Manages interactive acoustic tuning stations (200-800 Hz), real wave propagation
+ * through strings (including repairable broken strings) and soundboards,
+ * and mechanism activation (doors, bridges, hazard brakes).
  */
 
 const MIN_FREQ = 200;
 const MAX_FREQ = 800;
 const DEFAULT_STEP = 5;
-const LOCK_DURATION = 0.6; // seconds above threshold required to activate
+const LOCK_DURATION = 0.5; // seconds at threshold required to latch mechanism
 
 function clamp(value, min, max) {
   return Math.max(min, Math.min(max, value));
@@ -23,19 +23,49 @@ export class ResonanceSystem {
     this.reset(level);
   }
 
-  /**
-   * Resets frequency, target states, and acoustic path state from level config.
-   * @param {object} level
-   */
   reset(level = {}) {
     const rawInit = Number(level.initialFrequency);
     this.frequency = Number.isFinite(rawInit)
       ? clamp(rawInit, this.minFrequency, this.maxFrequency)
       : 320;
 
+    // Interactive tuning stations in the workshop
+    const rawStations = Array.isArray(level.tuningStations) ? level.tuningStations : [];
+    this.stations = rawStations.map((st, idx) => ({
+      id: st.id || `station-${idx + 1}`,
+      x: st.x,
+      y: st.y,
+      width: st.width ?? 46,
+      height: st.height ?? 56,
+      emitterId: st.emitterId || st.id || 'emitter',
+      frequency: Number.isFinite(Number(st.initialFrequency))
+        ? clamp(Number(st.initialFrequency), this.minFrequency, this.maxFrequency)
+        : this.frequency,
+      targetFrequency: Number.isFinite(Number(st.targetFrequency))
+        ? clamp(Number(st.targetFrequency), this.minFrequency, this.maxFrequency)
+        : 440,
+      tolerance: Number(st.tolerance) > 0 ? Number(st.tolerance) : 18,
+      activationThreshold: Number.isFinite(Number(st.activationThreshold))
+        ? clamp(Number(st.activationThreshold), 0.05, 1)
+        : 0.82,
+      linkedMechanismId: st.linkedMechanismId || 'node-1',
+      label: st.label || 'Harmonic Tuner',
+    }));
+
+    this.activeStationId = null;
+
+    // Repairable broken strings & acoustic links state
+    this.strings = (level.strings || []).map((s, idx) => ({
+      ...s,
+      id: s.id || `string-${idx + 1}`,
+      isBroken: Boolean(s.broken),
+      requiresPartId: s.requiresPartId || null,
+      isSnapped: false,
+    }));
+
+    // Mechanisms / target nodes driven by acoustic routes
     const rawTargets = Array.isArray(level.nodes) ? level.nodes : [];
     this.targets = new Map();
-
     for (let i = 0; i < rawTargets.length; i++) {
       const cfg = rawTargets[i] || {};
       const id = cfg.id ?? `target-${i + 1}`;
@@ -43,20 +73,20 @@ export class ResonanceSystem {
       const targetFrequency = Number.isFinite(rawTargetFreq)
         ? clamp(rawTargetFreq, this.minFrequency, this.maxFrequency)
         : 440;
-
       const rawTol = Number(cfg.tolerance);
-      const tolerance = Number.isFinite(rawTol) && rawTol > 0 ? rawTol : 20;
-
+      const tolerance = Number.isFinite(rawTol) && rawTol > 0 ? rawTol : 18;
       const rawThresh = Number(cfg.activationThreshold);
       const activationThreshold = Number.isFinite(rawThresh)
         ? clamp(rawThresh, 0.05, 1)
-        : 0.85;
+        : 0.82;
 
       this.targets.set(id, {
         id,
+        sourceStationId: cfg.sourceStationId || (this.stations[0]?.id ?? null),
         targetFrequency,
         tolerance,
         activationThreshold,
+        latch: cfg.latch !== false,
         pathValid: false,
         pathAttenuation: 0,
         mismatch: Math.abs(this.frequency - targetFrequency),
@@ -68,82 +98,88 @@ export class ResonanceSystem {
       });
     }
 
+    this.activatedMechanisms = new Set();
     this.acousticLinks = [];
     this.soundboardSignals = new Map();
   }
 
-  /**
-   * Adjusts frequency by a number of tuning steps (default step = 5 Hz).
-   * @param {number} steps
-   * @param {number} [stepSize]
-   */
+  openStation(stationId) {
+    const st = this.stations.find((s) => s.id === stationId);
+    if (!st) return null;
+    this.activeStationId = st.id;
+    this.frequency = st.frequency;
+    return st;
+  }
+
+  closeStation() {
+    this.activeStationId = null;
+  }
+
+  getActiveStation() {
+    if (!this.activeStationId) return null;
+    return this.stations.find((s) => s.id === this.activeStationId) || null;
+  }
+
+  repairString(stringId) {
+    const str = this.strings.find((s) => s.id === stringId);
+    if (!str || !str.isBroken) return false;
+    str.isBroken = false;
+    return true;
+  }
+
   tune(steps, stepSize = this.defaultStep) {
     const delta = Number(steps) * Number(stepSize);
     if (!Number.isFinite(delta)) return this.frequency;
     return this.setFrequency(this.frequency + delta);
   }
 
-  /**
-   * Smoothly adjusts frequency by deltaHz, clamped to [200, 800] Hz.
-   * @param {number} deltaHz
-   */
   tuneSmooth(deltaHz) {
     const delta = Number(deltaHz);
     if (!Number.isFinite(delta)) return this.frequency;
     return this.setFrequency(this.frequency + delta);
   }
 
-  /**
-   * Sets frequency directly, clamped to [200, 800] Hz.
-   * @param {number} freq
-   */
   setFrequency(freq) {
     const num = Number(freq);
     if (!Number.isFinite(num)) return this.frequency;
     this.frequency = clamp(num, this.minFrequency, this.maxFrequency);
+    const active = this.getActiveStation();
+    if (active) {
+      active.frequency = this.frequency;
+    } else if (this.stations.length === 1) {
+      this.stations[0].frequency = this.frequency;
+    }
     return this.frequency;
   }
 
-  /**
-   * Computes string transmission factor [0..1] from tension state.
-   * Calm (<=45%): 1.0 | Warning (45-70%): 1.0 -> 0.65 | Critical (>70%): 0.25 | Snapped: 0
-   */
-  getStringTransmission(tensionPercent, isSnapped, baseAttenuation = 1) {
-    if (isSnapped) return 0;
+  getStringTransmission(tensionPercent, isSnapped, baseAttenuation = 1, isBroken = false) {
+    if (isSnapped || isBroken) return 0;
     const t = clamp(Number(tensionPercent) || 0, 0, 100);
     const base = clamp(Number(baseAttenuation) || 1, 0, 1);
-
     let tensionFactor = 1;
-    if (t > 70) {
-      tensionFactor = 0.25;
-    } else if (t > 45) {
-      tensionFactor = 1 - ((t - 45) / 25) * 0.35;
-    }
-
+    if (t > 70) tensionFactor = 0.25;
+    else if (t > 45) tensionFactor = 1 - ((t - 45) / 25) * 0.35;
     return clamp(base * tensionFactor, 0, 1);
   }
 
   /**
-   * Resolves real acoustic wave propagation through connected strings and soundboards,
-   * respecting live moving target positions and mechanical obstacles.
-   * @param {object} level
-   * @param {boolean} viaductLocked
-   * @param {import('./tension.js').TensionSystem|null} tensionSystem
-   * @param {number} [dt=0]
-   * @param {import('./obstacles.js').ObstacleSystem|null} [obstacleSystem=null]
+   * Propagates acoustic waves from stations/emitters through unbroken strings and
+   * enabled soundboards toward mechanism nodes, updating lock progress.
    */
-  evaluateNetwork(level, viaductLocked, tensionSystem = null, dt = 0, obstacleSystem = null) {
-    const strings = tensionSystem?.strings || level.strings || [];
+  evaluateNetwork(level, signalEnabled = true, tensionSystem = null, dt = 0, obstacleSystem = null) {
     const soundboards = level.soundboards || [];
     const nodes = obstacleSystem ? obstacleSystem.nodes : (level.nodes || []);
     const tensionPct = tensionSystem ? tensionSystem.tension : 0;
 
-    // Build lookup for component coordinates & adjacency
     const sbMap = new Map(soundboards.map((sb) => [sb.id, sb]));
     const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-    const bestSignal = new Map();
+    const stationMap = new Map(this.stations.map((st) => [st.id, st]));
 
     const getComponentPos = (id) => {
+      if (stationMap.has(id)) {
+        const st = stationMap.get(id);
+        return { x: st.x + st.width / 2, y: st.y + st.height / 2 };
+      }
       if (id === 'emitter' && level.theodolite) {
         return { x: level.theodolite.x, y: level.theodolite.y };
       }
@@ -158,24 +194,20 @@ export class ResonanceSystem {
       return null;
     };
 
-    // Build directed acoustic edges from strings and soundboard outputs
     const edges = [];
-
-    for (const s of strings) {
+    for (const s of this.strings) {
       if (!s.from || !s.to) continue;
       const fromBoard = sbMap.get(s.from);
       if (fromBoard && fromBoard.enabled === false) continue;
-      const boardGain = fromBoard ? clamp(fromBoard.gain ?? 0.95, 0, 1) : 1;
+      const boardGain = fromBoard ? clamp(fromBoard.gain ?? 0.96, 0, 1) : 1;
       const blockedByObstacle = obstacleSystem
         ? obstacleSystem.isSegmentBlocked(s.x1, s.y1, s.x2, s.y2)
         : false;
       const transmission = blockedByObstacle
         ? 0
-        : this.getStringTransmission(
-            tensionPct,
-            Boolean(s.isSnapped),
-            s.baseAttenuation ?? 1
-          ) * boardGain;
+        : this.getStringTransmission(tensionPct, Boolean(s.isSnapped), s.baseAttenuation ?? 1, s.isBroken) *
+          boardGain;
+
       edges.push({
         kind: 'string',
         id: s.id,
@@ -186,13 +218,14 @@ export class ResonanceSystem {
         x2: s.x2,
         y2: s.y2,
         transmission,
+        isBroken: Boolean(s.isBroken),
         isSnapped: Boolean(s.isSnapped),
         blockedByObstacle,
       });
     }
 
     for (const sb of soundboards) {
-      const gain = sb.enabled === false ? 0 : clamp(sb.gain ?? 0.95, 0, 1);
+      const gain = sb.enabled === false ? 0 : clamp(sb.gain ?? 0.96, 0, 1);
       const outputs = Array.isArray(sb.outputs) ? sb.outputs : [];
       for (const outId of outputs) {
         const fromPos = getComponentPos(sb.id);
@@ -211,19 +244,27 @@ export class ResonanceSystem {
           x2: toPos.x,
           y2: toPos.y,
           transmission: blockedByObstacle ? 0 : gain,
+          isBroken: false,
           isSnapped: false,
           blockedByObstacle,
         });
       }
     }
 
-    // Propagate signal from 'emitter' only when structural viaduct is locked
-    if (viaductLocked) {
-      bestSignal.set('emitter', 1);
-      const queue = ['emitter'];
-      let iterations = 0;
+    const bestSignal = new Map();
+    if (signalEnabled) {
+      const queue = [];
+      for (const st of this.stations) {
+        bestSignal.set(st.id, 1);
+        queue.push(st.id);
+      }
+      if (this.stations.length === 0 || edges.some((e) => e.from === 'emitter')) {
+        bestSignal.set('emitter', 1);
+        queue.push('emitter');
+      }
 
-      while (queue.length > 0 && iterations < 64) {
+      let iterations = 0;
+      while (queue.length > 0 && iterations < 128) {
         iterations++;
         const current = queue.shift();
         const curSig = bestSignal.get(current) || 0;
@@ -241,10 +282,9 @@ export class ResonanceSystem {
       }
     }
 
-    // Record live acoustic links for rendering (matches gameplay calculation 1:1)
     this.acousticLinks = edges.map((edge) => {
       const upstream = bestSignal.get(edge.from) || 0;
-      const transmitted = viaductLocked ? upstream * edge.transmission : 0;
+      const transmitted = signalEnabled ? upstream * edge.transmission : 0;
       return {
         ...edge,
         signal: transmitted,
@@ -257,7 +297,6 @@ export class ResonanceSystem {
       this.soundboardSignals.set(sb.id, bestSignal.get(sb.id) || 0);
     }
 
-    // Evaluate each target using the resolved acoustic signal
     const pathStates = {};
     for (const node of nodes) {
       const sig = bestSignal.get(node.id) || 0;
@@ -271,13 +310,6 @@ export class ResonanceSystem {
     return pathStates;
   }
 
-  /**
-   * Evaluates a single target's resonance and sustained lock-in progress.
-   * @param {string} targetId
-   * @param {boolean} pathValid
-   * @param {number} [pathAttenuation=1]
-   * @param {number} [dt=0]
-   */
   evaluateTarget(targetId, pathValid, pathAttenuation = 1, dt = 0) {
     const target = this.targets.get(targetId);
     if (!target) return null;
@@ -286,24 +318,28 @@ export class ResonanceSystem {
     const attenNum = Number(pathAttenuation);
     const attenuation = Number.isFinite(attenNum) ? clamp(attenNum, 0, 1) : 0;
 
-    // Linear falloff within tolerance; 0 outside tolerance
-    const mismatch = Math.abs(this.frequency - target.targetFrequency);
+    const sourceStation = target.sourceStationId
+      ? this.stations.find((s) => s.id === target.sourceStationId)
+      : null;
+    const freqUsed = sourceStation ? sourceStation.frequency : this.frequency;
+
+    const mismatch = Math.abs(freqUsed - target.targetFrequency);
     const frequencyMatch =
       mismatch <= target.tolerance ? 1 - mismatch / target.tolerance : 0;
-
-    // Final resonance combines frequency match and acoustic path attenuation
     const resonanceStrength = valid ? frequencyMatch * attenuation : 0;
 
     const dtNum = Number(dt);
     const safeDt = Number.isFinite(dtNum) && dtNum > 0 ? dtNum : 0;
     const meetsThreshold = valid && resonanceStrength >= target.activationThreshold;
 
-    if (meetsThreshold) {
-      target.lockProgress = clamp(
-        target.lockProgress + safeDt / this.lockDuration,
-        0,
-        1
-      );
+    if (target.isActivated && target.latch) {
+      target.lockProgress = 1;
+    } else if (meetsThreshold) {
+      target.lockProgress = clamp(target.lockProgress + safeDt / this.lockDuration, 0, 1);
+      if (target.lockProgress >= 1) {
+        target.isActivated = true;
+        this.activatedMechanisms.add(target.id);
+      }
     } else {
       target.lockProgress = 0;
     }
@@ -314,16 +350,10 @@ export class ResonanceSystem {
     target.frequencyMatch = frequencyMatch;
     target.resonanceStrength = resonanceStrength;
     target.isResonating = valid && resonanceStrength > 0;
-    target.isActivated = valid && target.lockProgress >= 1;
 
     return { ...target };
   }
 
-  /**
-   * Updates all targets from a map/object of { [targetId]: { valid, attenuation } }.
-   * @param {Record<string, { valid: boolean, attenuation?: number }>} [pathStates={}]
-   * @param {number} [dt=0]
-   */
   update(pathStates = {}, dt = 0) {
     for (const [id] of this.targets) {
       const path = pathStates[id] || { valid: false, attenuation: 0 };
@@ -341,7 +371,7 @@ export class ResonanceSystem {
   }
 
   areAllTargetsActivated() {
-    if (this.targets.size === 0) return false;
+    if (this.targets.size === 0) return true;
     for (const target of this.targets.values()) {
       if (!target.isActivated) return false;
     }
