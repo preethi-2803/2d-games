@@ -222,4 +222,27 @@ export class ProgressionSystem {
       unlocked: this.unlockedAchievements.has(a.id),
     }));
   }
+
+  /**
+   * Clears in-memory scores, stars, and achievements and removes their storage keys.
+   * @returns {{ storageCleared: boolean }}
+   */
+  resetAllProgress() {
+    this.records = {};
+    this.unlockedAchievements = new Set();
+
+    let storageCleared = true;
+    try {
+      localStorage.removeItem(SCORE_STORAGE_KEY);
+    } catch {
+      storageCleared = false;
+    }
+    try {
+      localStorage.removeItem(ACHIEVEMENT_STORAGE_KEY);
+    } catch {
+      storageCleared = false;
+    }
+
+    return { storageCleared };
+  }
 }

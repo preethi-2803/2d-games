@@ -354,15 +354,77 @@ export class Renderer {
       ctx.fillText(isUnlocked ? 'UNLOCKED' : 'LOCKED', x + cardW / 2, y + 95);
     }
 
-    // Back button
+    // Feedback message after reset (or storage failure warning)
+    if (info.resetFeedbackMessage) {
+      ctx.fillStyle = info.resetFeedbackIsWarning ? '#ef4444' : '#5eead4';
+      ctx.font = 'bold 14px "Segoe UI", sans-serif';
+      ctx.fillText(info.resetFeedbackMessage, w / 2, 502);
+    }
+
+    // Back button (360..540, 539..581)
     ctx.fillStyle = '#2d2219';
     ctx.strokeStyle = '#c89d66';
     ctx.lineWidth = 2;
-    ctx.fillRect(510, 539, 180, 42);
-    ctx.strokeRect(510, 539, 180, 42);
+    ctx.fillRect(360, 539, 180, 42);
+    ctx.strokeRect(360, 539, 180, 42);
     ctx.fillStyle = '#e8dcc4';
     ctx.font = 'bold 16px "Segoe UI", sans-serif';
-    ctx.fillText('BACK (ESC)', w / 2, 566);
+    ctx.fillText('BACK (ESC)', 450, 566);
+
+    // Reset Progress button (620..840, 539..581)
+    ctx.fillStyle = '#2d1c19';
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 2;
+    ctx.fillRect(620, 539, 220, 42);
+    ctx.strokeRect(620, 539, 220, 42);
+    ctx.fillStyle = '#fca5a5';
+    ctx.font = 'bold 15px "Segoe UI", sans-serif';
+    ctx.fillText('RESET PROGRESS', 730, 566);
+
+    // Two-step confirmation modal
+    if (info.confirmResetPending) {
+      ctx.fillStyle = 'rgba(10, 7, 5, 0.86)';
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.fillStyle = '#221813';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(330, 250, 540, 210);
+      ctx.strokeRect(330, 250, 540, 210);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fca5a5';
+      ctx.font = 'bold 24px "Segoe UI", sans-serif';
+      ctx.fillText('RESET ALL PROGRESS?', w / 2, 300);
+
+      ctx.fillStyle = '#e8dcc4';
+      ctx.font = '14px "Segoe UI", sans-serif';
+      ctx.fillText(
+        'This clears unlocked benches, best scores, stars, and achievements.',
+        w / 2,
+        336
+      );
+
+      // CONFIRM RESET button (390..580, 385..431)
+      ctx.fillStyle = '#4a1c17';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 2;
+      ctx.fillRect(390, 385, 190, 46);
+      ctx.strokeRect(390, 385, 190, 46);
+      ctx.fillStyle = '#fca5a5';
+      ctx.font = 'bold 15px "Segoe UI", sans-serif';
+      ctx.fillText('CONFIRM RESET (Y)', 485, 414);
+
+      // CANCEL button (620..810, 385..431)
+      ctx.fillStyle = '#2d2219';
+      ctx.strokeStyle = '#c89d66';
+      ctx.lineWidth = 2;
+      ctx.fillRect(620, 385, 190, 46);
+      ctx.strokeRect(620, 385, 190, 46);
+      ctx.fillStyle = '#e8dcc4';
+      ctx.font = 'bold 15px "Segoe UI", sans-serif';
+      ctx.fillText('CANCEL (ESC / N)', 715, 414);
+    }
   }
 
   _drawAchievements(ctx, w, h, achievements) {

@@ -73,6 +73,9 @@ export class GameEngine {
     this._isDraggingDial = false;
     this._lastDialDragY = 0;
     this._levelLegitimatelyCompleted = false;
+    this._confirmResetPending = false;
+    this._resetFeedbackMessage = '';
+    this._resetFeedbackIsWarning = false;
 
     this._loop = this._loop.bind(this);
   }
@@ -194,7 +197,57 @@ export class GameEngine {
     this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0, this.obstacles);
     this.renderer.effects.reset();
     this._isDraggingDial = false;
+    this._confirmResetPending = false;
+    this._resetFeedbackMessage = '';
+    this._resetFeedbackIsWarning = false;
     this.state = GameState.MENU;
+  }
+
+  /**
+   * Clears all unlocked levels, scores, stars, and achievements without starting gameplay.
+   */
+  resetAllProgress() {
+    let unlockStorageCleared = true;
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      unlockStorageCleared = false;
+    }
+
+    const progRes = this.progression.resetAllProgress();
+    const allCleared = unlockStorageCleared && progRes.storageCleared;
+
+    this.unlockedLevelIndex = 0;
+    this.selectedLevelSlot = 0;
+    this.currentLevelIndex = 0;
+    this.currentLevel = LEVELS[0];
+    this.elapsedTime = 0;
+    this.lastCompletionResult = null;
+    this._levelLegitimatelyCompleted = false;
+    this._confirmResetPending = false;
+
+    this.theodolite = new TheodoliteSystem(this.currentLevel.theodolite);
+    this.viaduct.reset(this.currentLevel);
+    this.pressure.reset(this.currentLevel.pressure);
+    this.tension.reset(this.currentLevel);
+    this.obstacles.reset(this.currentLevel);
+    this.resonance.reset(this.currentLevel);
+    this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0, this.obstacles);
+    this.timeRemaining = this.currentLevel.timeLimit ?? null;
+    this.shotsRemaining = this.currentLevel.maxShots ?? null;
+    this.peakPressure = 0;
+    this.peakTension = 0;
+    this.gameOverReason = '';
+    this.renderer.effects.reset();
+
+    if (allCleared) {
+      this._resetFeedbackMessage = 'All saved progress cleared.';
+      this._resetFeedbackIsWarning = false;
+    } else {
+      this._resetFeedbackMessage =
+        'Session reset, but storage failed — progress may return on refresh.';
+      this._resetFeedbackIsWarning = true;
+    }
   }
 
   _loop(timestamp) {
@@ -223,6 +276,8 @@ export class GameEngine {
       if (this.input.wasKeyJustPressed('KeyL')) {
         this.audio.playSound('click');
         this.selectedLevelSlot = 0;
+        this._confirmResetPending = false;
+        this._resetFeedbackMessage = '';
         this.state = GameState.LEVEL_SELECT;
         return;
       }
@@ -246,6 +301,8 @@ export class GameEngine {
         if (mx >= 490 && mx <= 710 && my >= 404 && my <= 450) {
           this.audio.playSound('click');
           this.selectedLevelSlot = 0;
+          this._confirmResetPending = false;
+          this._resetFeedbackMessage = '';
           this.state = GameState.LEVEL_SELECT;
           return;
         }
@@ -283,8 +340,39 @@ export class GameEngine {
     }
 
     if (this.state === GameState.LEVEL_SELECT) {
+      if (this._confirmResetPending) {
+        if (this.input.wasKeyJustPressed('KeyY')) {
+          this.audio.playSound('click');
+          this.resetAllProgress();
+          return;
+        }
+        if (this.input.wasKeyJustPressed('Escape') || this.input.wasKeyJustPressed('KeyN')) {
+          this.audio.playSound('click');
+          this._confirmResetPending = false;
+          return;
+        }
+        if (this.input.mouse.justPressed) {
+          const mx = this.input.mouse.x;
+          const my = this.input.mouse.y;
+          // CONFIRM RESET button (390..580, 385..431)
+          if (mx >= 390 && mx <= 580 && my >= 385 && my <= 431) {
+            this.audio.playSound('click');
+            this.resetAllProgress();
+            return;
+          }
+          // CANCEL button (620..810, 385..431)
+          if (mx >= 620 && mx <= 810 && my >= 385 && my <= 431) {
+            this.audio.playSound('click');
+            this._confirmResetPending = false;
+          }
+        }
+        return;
+      }
+
       if (this.input.wasKeyJustPressed('Escape') || this.input.wasKeyJustPressed('KeyB')) {
         this.audio.playSound('click');
+        this._confirmResetPending = false;
+        this._resetFeedbackMessage = '';
         this._returnToMenu();
         return;
       }
@@ -306,6 +394,8 @@ export class GameEngine {
       if (this.input.wasKeyJustPressed('Enter') || this.input.wasKeyJustPressed('Space')) {
         if (this.isLevelUnlocked(this.selectedLevelSlot)) {
           this.audio.playSound('click');
+          this._confirmResetPending = false;
+          this._resetFeedbackMessage = '';
           this.loadLevel(this.selectedLevelSlot);
         }
         return;
@@ -315,10 +405,20 @@ export class GameEngine {
         const mx = this.input.mouse.x;
         const my = this.input.mouse.y;
 
-        // Back button bounds: centered at (600, 560), 180x42
-        if (mx >= 510 && mx <= 690 && my >= 539 && my <= 581) {
+        // Back button bounds: (360..540, 539..581)
+        if (mx >= 360 && mx <= 540 && my >= 539 && my <= 581) {
           this.audio.playSound('click');
+          this._confirmResetPending = false;
+          this._resetFeedbackMessage = '';
           this._returnToMenu();
+          return;
+        }
+
+        // Reset Progress button bounds: (620..840, 539..581)
+        if (mx >= 620 && mx <= 840 && my >= 539 && my <= 581) {
+          this.audio.playSound('click');
+          this._confirmResetPending = true;
+          this._resetFeedbackMessage = '';
           return;
         }
 
@@ -340,6 +440,8 @@ export class GameEngine {
             if (this.isLevelUnlocked(i)) {
               this.selectedLevelSlot = i;
               this.audio.playSound('click');
+              this._confirmResetPending = false;
+              this._resetFeedbackMessage = '';
               this.loadLevel(i);
             }
             return;
@@ -613,6 +715,8 @@ export class GameEngine {
       if (this.input.wasKeyJustPressed('KeyL')) {
         this.audio.playSound('click');
         this.selectedLevelSlot = 0;
+        this._confirmResetPending = false;
+        this._resetFeedbackMessage = '';
         this.state = GameState.LEVEL_SELECT;
         return;
       }
@@ -635,6 +739,8 @@ export class GameEngine {
         if (mx >= 490 && mx <= 710 && my >= 480 && my <= 526) {
           this.audio.playSound('click');
           this.selectedLevelSlot = 0;
+          this._confirmResetPending = false;
+          this._resetFeedbackMessage = '';
           this.state = GameState.LEVEL_SELECT;
           return;
         }
@@ -701,6 +807,9 @@ export class GameEngine {
           0
         ),
         maxStars: LEVELS.length * 3,
+        confirmResetPending: this._confirmResetPending,
+        resetFeedbackMessage: this._resetFeedbackMessage,
+        resetFeedbackIsWarning: this._resetFeedbackIsWarning,
       },
       this.resonance,
       this.elapsedTime,
