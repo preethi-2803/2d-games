@@ -424,10 +424,10 @@ export class GameEngine {
           }
         }
 
-        // Mouse wheel: small controlled adjustments (2 Hz per notch)
+        // Mouse wheel: precise 1 Hz adjustments per notch
         const wheel = this.input.getWheelDelta();
         if (wheel !== 0) {
-          this.resonance.tuneSmooth(-Math.sign(wheel) * 2);
+          this.resonance.tuneSmooth(-Math.sign(wheel) * 1);
         }
 
         // Keyboard Q/E: deliberate single-press steps (5 Hz, or 1 Hz with Shift)
