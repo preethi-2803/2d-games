@@ -49,6 +49,20 @@ export class WorkshopRenderer {
     ctx.fillRect(0, 0, w, 28);
     ctx.fillStyle = '#7c5832';
     ctx.fillRect(0, 28, w, 4);
+
+    // Subtle ambient steampunk pipes & warm hanging lamp glow
+    ctx.fillStyle = '#3a2a1d';
+    ctx.fillRect(0, 62, w, 5);
+    ctx.fillStyle = '#5c4028';
+    for (let px = 180; px < w; px += 420) {
+      ctx.fillRect(px - 4, 32, 8, 35);
+      const lampGlow = ctx.createRadialGradient(px, 76, 6, px, 140, 150);
+      lampGlow.addColorStop(0, 'rgba(251, 191, 36, 0.11)');
+      lampGlow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+      ctx.fillStyle = lampGlow;
+      ctx.fillRect(px - 150, 68, 300, 220);
+      ctx.fillStyle = '#5c4028';
+    }
   }
 
   _drawChasm(ctx, chasm, worldHeight) {
@@ -101,34 +115,49 @@ export class WorkshopRenderer {
     for (const link of resonance.acousticLinks) {
       ctx.save();
       if (!link.active || link.signal <= 0) {
-        // Clearly show disconnected / unpowered acoustic path
+        // Clearly distinguish obstacle/tension-blocked vs disconnected paths
+        const isBlocked = Boolean(link.blockedByObstacle || link.isSnapped);
         ctx.setLineDash([5, 7]);
-        ctx.strokeStyle = link.isSnapped
-          ? 'rgba(239, 68, 68, 0.28)'
+        ctx.strokeStyle = isBlocked
+          ? 'rgba(239, 68, 68, 0.45)'
           : 'rgba(140, 98, 57, 0.25)';
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = isBlocked ? 2 : 1.5;
         ctx.beginPath();
         ctx.moveTo(link.x1, link.y1);
         ctx.lineTo(link.x2, link.y2);
         ctx.stroke();
+
+        if (isBlocked) {
+          const mx = (link.x1 + link.x2) / 2;
+          const my = (link.y1 + link.y2) / 2;
+          ctx.setLineDash([]);
+          ctx.strokeStyle = 'rgba(239, 68, 68, 0.75)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(mx - 6, my - 6);
+          ctx.lineTo(mx + 6, my + 6);
+          ctx.moveTo(mx + 6, my - 6);
+          ctx.lineTo(mx - 6, my + 6);
+          ctx.stroke();
+        }
         ctx.restore();
         continue;
       }
 
-      // Active acoustic wave propagation; amplitude & opacity show signal attenuation
+      // Active acoustic wave propagation; amplitude & opacity show signal strength
       const dx = link.x2 - link.x1;
       const dy = link.y2 - link.y1;
       const len = Math.hypot(dx, dy) || 1;
       const nx = -dy / len;
       const ny = dx / len;
+      const isStrong = link.signal >= 0.85;
       const amp = 2 + link.signal * 7;
       const alpha = 0.35 + link.signal * 0.55;
 
-      ctx.strokeStyle =
-        link.signal >= 0.85
-          ? `rgba(94, 234, 212, ${alpha})`
-          : `rgba(245, 158, 11, ${alpha})`;
-      ctx.lineWidth = 1.5 + link.signal * 1.5;
+      ctx.strokeStyle = isStrong
+        ? `rgba(94, 234, 212, ${alpha})`
+        : `rgba(245, 158, 11, ${alpha})`;
+      ctx.lineWidth = isStrong ? 2.8 : 1.8;
       ctx.beginPath();
       const steps = 32;
       for (let i = 0; i <= steps; i++) {
@@ -345,6 +374,18 @@ export class WorkshopRenderer {
       ctx.fillStyle = '#e8dcc4';
       ctx.fill();
       ctx.restore();
+
+      // Gear alignment status label
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = g.isWindowAligned ? '#5eead4' : '#c89d66';
+      ctx.font = 'bold 10px "Segoe UI", sans-serif';
+      ctx.fillText(
+        g.isWindowAligned ? 'ALIGNED' : 'GEAR',
+        g.x,
+        g.y + g.radius + 18
+      );
+      ctx.restore();
     }
   }
 
@@ -395,6 +436,22 @@ export class WorkshopRenderer {
               : 'rgba(245, 158, 11, 0.4)';
         ctx.lineWidth = 2;
         ctx.stroke();
+
+        // Secondary expanding harmonic ripple when resonating
+        if (targetState.isResonating) {
+          const ripplePhase = (elapsedTime * 1.6) % 1;
+          ctx.beginPath();
+          ctx.arc(
+            node.x,
+            node.y,
+            node.radius + 6 + ripplePhase * 22,
+            0,
+            Math.PI * 2
+          );
+          ctx.strokeStyle = `rgba(94, 234, 212, ${(1 - ripplePhase) * 0.55 * strength})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
 
         // Lock-in progress arc around the node
         if (targetState.lockProgress > 0) {

@@ -66,6 +66,7 @@ export class GameEngine {
     this.peakTension = 0;
     this.lastCompletionResult = null;
     this.gameOverReason = '';
+    this.renderer.effects.reset();
 
     this._audioInitialized = false;
     this._aimSoundCooldown = 0;
@@ -143,6 +144,7 @@ export class GameEngine {
     this.peakTension = 0;
     this.lastCompletionResult = null;
     this.gameOverReason = '';
+    this.renderer.effects.reset();
     this._aimSoundCooldown = 0;
     this._isDraggingDial = false;
     this._levelLegitimatelyCompleted = false;
@@ -376,6 +378,14 @@ export class GameEngine {
         this.audio.playSound('fire');
         this.pressure.onFire();
         const hit = this.viaduct.fire(this.theodolite, this.tension, this.obstacles);
+        this.renderer.effects.emitShot(
+          this.theodolite.x,
+          this.theodolite.y,
+          this.theodolite.angle,
+          hit,
+          this.viaduct.activeBeam?.x2,
+          this.viaduct.activeBeam?.y2
+        );
         if (hit) {
           this.audio.playSound('click');
         }
@@ -487,11 +497,17 @@ export class GameEngine {
           hasMechanicalChallenge,
         });
 
+        const targetNode = this.obstacles.getNode('node-1') || this.currentLevel.nodes?.[0];
+        if (targetNode) {
+          this.renderer.effects.emitCompletionBurst(targetNode.x, targetNode.y);
+        }
         this.audio.playSound('complete');
         const isFinalLevel = this.currentLevelIndex === LEVELS.length - 1;
         this.state = isFinalLevel ? GameState.GAME_COMPLETED : GameState.LEVEL_COMPLETE;
         return;
       }
+
+      this.renderer.effects.update(dt, this.pressure, this.obstacles, this.resonance);
 
       const wasWarning = this.pressure.isWarning;
       const wasVenting = this.pressure.isVenting;
@@ -535,6 +551,7 @@ export class GameEngine {
     }
 
     if (this.state === GameState.LEVEL_COMPLETE) {
+      this.renderer.effects.updateOverlayFade(dt, true);
       if (this.input.wasKeyJustPressed('KeyR')) {
         this.resetLevel();
         return;
@@ -565,6 +582,7 @@ export class GameEngine {
     }
 
     if (this.state === GameState.GAME_COMPLETED) {
+      this.renderer.effects.updateOverlayFade(dt, true);
       if (this.input.wasKeyJustPressed('KeyR')) {
         this.audio.playSound('click');
         this.resetLevel();

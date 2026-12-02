@@ -6,14 +6,20 @@
 
 import { WorkshopRenderer } from './workshop.js';
 import { HudRenderer } from './hud.js';
+import { EffectsSystem } from './effects.js';
 
 export class Renderer {
   constructor() {
     this.workshopRenderer = new WorkshopRenderer();
     this.hudRenderer = new HudRenderer();
+    this.effects = new EffectsSystem();
   }
 
   render(ctx, canvas, state, level, theodolite, viaduct, pressure, tension, mouse, hasNextLevel = false, levelSelectInfo = null, resonance = null, elapsedTime = 0, obstacles = null, resourceInfo = null) {
+    const shake = state === 'PLAYING' ? this.effects.getShakeOffset() : { x: 0, y: 0 };
+
+    ctx.save();
+    ctx.translate(shake.x, shake.y);
     this.workshopRenderer.render(ctx, level, theodolite, viaduct, tension, resonance, elapsedTime, obstacles);
 
     if (!viaduct.lockedViaduct) {
@@ -22,6 +28,9 @@ export class Renderer {
 
     this._drawLockedViaduct(ctx, viaduct.lockedViaduct, resonance, elapsedTime);
     this._drawActiveBeam(ctx, viaduct.activeBeam);
+    this.effects.render(ctx);
+    ctx.restore();
+
     this._drawMissFeedback(ctx, canvas.width, viaduct.missTimer, viaduct.missReason);
     this.hudRenderer.render(ctx, canvas.width, pressure, tension, resonance, Boolean(viaduct.lockedViaduct), resourceInfo);
     this._drawOverlay(ctx, canvas.width, canvas.height, state, level, hasNextLevel, levelSelectInfo, resourceInfo);
@@ -197,6 +206,8 @@ export class Renderer {
       ctx.font = '18px "Segoe UI", sans-serif';
       ctx.fillText('Press P or ESC to Resume  |  M for Menu', w / 2, h / 2 + 26);
     } else if (state === 'LEVEL_COMPLETE') {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.25, this.effects.overlayFade || 1);
       ctx.fillStyle = 'rgba(12, 9, 6, 0.78)';
       ctx.fillRect(0, 0, w, h);
       ctx.textAlign = 'center';
@@ -246,6 +257,7 @@ export class Renderer {
         ctx.font = '18px "Segoe UI", sans-serif';
         ctx.fillText('All available levels complete! Press R to Replay  |  M for Menu', w / 2, 426);
       }
+      ctx.restore();
     } else if (state === 'GAME_OVER') {
       ctx.fillStyle = 'rgba(20, 6, 6, 0.78)';
       ctx.fillRect(0, 0, w, h);
@@ -383,6 +395,8 @@ export class Renderer {
   }
 
   _drawGameCompleted(ctx, w, h, levelSelectInfo, resourceInfo) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.25, this.effects.overlayFade || 1);
     ctx.fillStyle = 'rgba(10, 8, 5, 0.88)';
     ctx.fillRect(0, 0, w, h);
 
@@ -447,5 +461,6 @@ export class Renderer {
     drawBtn(250, 200, 'REPLAY LEVEL 10 (R)', '#d4a259');
     drawBtn(490, 220, 'LEVEL SELECT (L)', '#fde047');
     drawBtn(750, 200, 'MAIN MENU (M)', '#c89d66');
+    ctx.restore();
   }
 }
