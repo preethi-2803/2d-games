@@ -12,12 +12,14 @@ import { PressureSystem } from './systems/pressure.js';
 import { TensionSystem } from './systems/tension.js';
 import { ResonanceSystem } from './systems/resonance.js';
 import { ObstacleSystem } from './systems/obstacles.js';
+import { ProgressionSystem } from './systems/progression.js';
 import { AudioSystem } from './systems/audio.js';
 import { Renderer } from './render/renderer.js';
 
 export const GameState = {
   MENU: 'MENU',
   LEVEL_SELECT: 'LEVEL_SELECT',
+  ACHIEVEMENTS: 'ACHIEVEMENTS',
   PLAYING: 'PLAYING',
   PAUSED: 'PAUSED',
   LEVEL_COMPLETE: 'LEVEL_COMPLETE',
@@ -53,11 +55,15 @@ export class GameEngine {
     this.obstacles = new ObstacleSystem(this.currentLevel);
     this.resonance = new ResonanceSystem(this.currentLevel);
     this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0, this.obstacles);
+    this.progression = new ProgressionSystem();
     this.audio = new AudioSystem();
     this.renderer = new Renderer();
 
     this.timeRemaining = this.currentLevel.timeLimit ?? null;
     this.shotsRemaining = this.currentLevel.maxShots ?? null;
+    this.peakPressure = 0;
+    this.peakTension = 0;
+    this.lastCompletionResult = null;
     this.gameOverReason = '';
 
     this._audioInitialized = false;
@@ -132,6 +138,9 @@ export class GameEngine {
     this.resonance.evaluateNetwork(this.currentLevel, false, this.tension, 0, this.obstacles);
     this.timeRemaining = this.currentLevel.timeLimit ?? null;
     this.shotsRemaining = this.currentLevel.maxShots ?? null;
+    this.peakPressure = 0;
+    this.peakTension = 0;
+    this.lastCompletionResult = null;
     this.gameOverReason = '';
     this._aimSoundCooldown = 0;
     this._isDraggingDial = false;
@@ -199,6 +208,12 @@ export class GameEngine {
         return;
       }
 
+      if (this.input.wasKeyJustPressed('KeyA')) {
+        this.audio.playSound('click');
+        this.state = GameState.ACHIEVEMENTS;
+        return;
+      }
+
       if (this.input.mouse.justPressed) {
         const mx = this.input.mouse.x;
         const my = this.input.mouse.y;
@@ -215,12 +230,35 @@ export class GameEngine {
           this.state = GameState.LEVEL_SELECT;
           return;
         }
+        // ACHIEVEMENTS button bounds: centered at (600, 489), 220x46
+        if (mx >= 490 && mx <= 710 && my >= 466 && my <= 512) {
+          this.audio.playSound('click');
+          this.state = GameState.ACHIEVEMENTS;
+          return;
+        }
         return;
       }
 
       if (this.input.wasKeyJustPressed('Enter') || this.input.wasKeyJustPressed('Space')) {
         this.audio.playSound('click');
         this.startNewGame();
+      }
+      return;
+    }
+
+    if (this.state === GameState.ACHIEVEMENTS) {
+      if (this.input.wasKeyJustPressed('Escape') || this.input.wasKeyJustPressed('KeyB')) {
+        this.audio.playSound('click');
+        this.state = GameState.MENU;
+        return;
+      }
+      if (this.input.mouse.justPressed) {
+        const mx = this.input.mouse.x;
+        const my = this.input.mouse.y;
+        if (mx >= 510 && mx <= 690 && my >= 560 && my <= 602) {
+          this.audio.playSound('click');
+          this.state = GameState.MENU;
+        }
       }
       return;
     }
@@ -418,9 +456,36 @@ export class GameEngine {
         }
       }
 
-      if (this.resonance.areAllTargetsActivated()) {
+      if (this.resonance.areAllTargetsActivated() && !this._levelLegitimatelyCompleted) {
         this._levelLegitimatelyCompleted = true;
         this._unlockNextLevelOnCompletion();
+
+        const targetStates = this.resonance.getAllTargetStates();
+        const count = Math.max(1, targetStates.length);
+        const avgFrequencyMatch =
+          targetStates.reduce((acc, t) => acc + t.frequencyMatch, 0) / count;
+        const avgSignalStrength =
+          targetStates.reduce((acc, t) => acc + t.pathAttenuation, 0) / count;
+        const avgMismatch =
+          targetStates.reduce((acc, t) => acc + t.mismatch, 0) / count;
+        const hasMechanicalChallenge = Boolean(
+          (this.currentLevel.shutters?.length || 0) > 0 ||
+            (this.currentLevel.gears?.length || 0) > 0 ||
+            this.currentLevel.nodes?.some((n) => n.motion)
+        );
+
+        this.lastCompletionResult = this.progression.recordCompletion(this.currentLevel, {
+          timeRemaining: this.timeRemaining ?? 0,
+          shotsRemaining: this.shotsRemaining ?? 0,
+          avgFrequencyMatch,
+          avgSignalStrength,
+          avgMismatch,
+          peakPressure: Math.max(this.peakPressure, this.pressure.pressure),
+          peakTension: Math.max(this.peakTension, this.tension.tension),
+          redlineThreshold: this.pressure.config.redlineThreshold,
+          hasMechanicalChallenge,
+        });
+
         this.audio.playSound('complete');
         this.state = GameState.LEVEL_COMPLETE;
         return;
@@ -429,6 +494,7 @@ export class GameEngine {
       const wasWarning = this.pressure.isWarning;
       const wasVenting = this.pressure.isVenting;
       this.pressure.update(dt, Boolean(this.viaduct.activeBeam), activeVent);
+      this.peakPressure = Math.max(this.peakPressure, this.pressure.pressure);
       if ((!wasVenting && this.pressure.isVenting) || (wasWarning && !this.pressure.isWarning)) {
         this.audio.playSound('vent');
       }
@@ -436,6 +502,7 @@ export class GameEngine {
       const wasBlocking = this.tension.isBlocking();
       const wasSnapped = this.tension.strings.some((s) => s.isSnapped);
       this.tension.update(dt, this.pressure);
+      this.peakTension = Math.max(this.peakTension, this.tension.tension);
       const nowBlocking = this.tension.isBlocking();
       const nowSnapped = this.tension.strings.some((s) => s.isSnapped);
 
@@ -522,6 +589,7 @@ export class GameEngine {
         unlockedLevelIndex: this.unlockedLevelIndex,
         selectedLevelSlot: this.selectedLevelSlot,
         availableLevels: LEVELS.length,
+        levelStars: LEVELS.map((lvl) => this.progression.getLevelRecord(lvl.id).bestStars),
       },
       this.resonance,
       this.elapsedTime,
@@ -531,6 +599,8 @@ export class GameEngine {
         shotsRemaining: this.shotsRemaining,
         maxShots: this.currentLevel.maxShots ?? null,
         gameOverReason: this.gameOverReason,
+        completionResult: this.lastCompletionResult,
+        achievements: this.progression.getAchievementsStatus(),
       }
     );
   }

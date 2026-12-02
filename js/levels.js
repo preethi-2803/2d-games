@@ -13,6 +13,7 @@ export const LEVELS = [
     initialFrequency: 320,
     timeLimit: 75,
     maxShots: 6,
+    starThresholds: [800, 1450, 1900],
     pressure: {
       fireSpike: 24,
       ventRate: 14,
@@ -86,6 +87,7 @@ export const LEVELS = [
     initialFrequency: 320,
     timeLimit: 60,
     maxShots: 4,
+    starThresholds: [1100, 1750, 2150],
     pressure: {
       fireSpike: 28,
       ventRate: 12,

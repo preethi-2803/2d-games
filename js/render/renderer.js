@@ -170,8 +170,20 @@ export class Renderer {
       ctx.fillStyle = '#e8dcc4';
       ctx.font = 'bold 16px "Segoe UI", sans-serif';
       ctx.fillText('LEVEL SELECT (L)', w / 2, 433);
+
+      // ACHIEVEMENTS button (490..710, 466..512)
+      ctx.fillStyle = '#2d2219';
+      ctx.strokeStyle = '#8c6239';
+      ctx.lineWidth = 2;
+      ctx.fillRect(490, 466, 220, 46);
+      ctx.strokeRect(490, 466, 220, 46);
+      ctx.fillStyle = '#e8dcc4';
+      ctx.font = 'bold 16px "Segoe UI", sans-serif';
+      ctx.fillText('ACHIEVEMENTS (A)', w / 2, 495);
     } else if (state === 'LEVEL_SELECT' && levelSelectInfo) {
       this._drawLevelSelect(ctx, w, h, levelSelectInfo);
+    } else if (state === 'ACHIEVEMENTS' && resourceInfo?.achievements) {
+      this._drawAchievements(ctx, w, h, resourceInfo.achievements);
     } else if (state === 'PAUSED') {
       ctx.fillStyle = 'rgba(12, 9, 6, 0.6)';
       ctx.fillRect(0, 0, w, h);
@@ -183,14 +195,37 @@ export class Renderer {
       ctx.font = '18px "Segoe UI", sans-serif';
       ctx.fillText('Press P or ESC to Resume  |  M for Menu', w / 2, h / 2 + 26);
     } else if (state === 'LEVEL_COMPLETE') {
-      ctx.fillStyle = 'rgba(12, 9, 6, 0.72)';
+      ctx.fillStyle = 'rgba(12, 9, 6, 0.78)';
       ctx.fillRect(0, 0, w, h);
       ctx.textAlign = 'center';
       ctx.fillStyle = '#fde047';
-      ctx.font = 'bold 34px "Segoe UI", sans-serif';
-      if (hasNextLevel) {
-        ctx.fillText('VIADUCT LOCKED — LEVEL COMPLETE', w / 2, h / 2 - 40);
+      ctx.font = 'bold 32px "Segoe UI", sans-serif';
+      const title = hasNextLevel
+        ? 'VIADUCT LOCKED — LEVEL COMPLETE'
+        : 'WORKSHOP MASTERED — GAME COMPLETED';
+      ctx.fillText(title, w / 2, 200);
 
+      const res = resourceInfo?.completionResult;
+      if (res) {
+        const starStr =
+          '★'.repeat(res.stars) + '☆'.repeat(Math.max(0, 3 - res.stars));
+        ctx.fillStyle = '#fde047';
+        ctx.font = 'bold 30px "Segoe UI", sans-serif';
+        ctx.fillText(starStr, w / 2, 245);
+
+        ctx.fillStyle = '#e8dcc4';
+        ctx.font = 'bold 20px "Segoe UI", sans-serif';
+        ctx.fillText(`SCORE: ${res.score}   (BEST: ${res.bestScore})`, w / 2, 282);
+
+        if (res.newlyUnlockedAchievements.length > 0) {
+          ctx.fillStyle = '#5eead4';
+          ctx.font = 'bold 14px "Segoe UI", sans-serif';
+          const names = res.newlyUnlockedAchievements.map((a) => a.title).join('  •  ');
+          ctx.fillText(`NEW ACHIEVEMENT: ${names}`, w / 2, 316);
+        }
+      }
+
+      if (hasNextLevel) {
         // Dedicated NEXT LEVEL button (490..710, 398..444)
         ctx.fillStyle = '#2d2219';
         ctx.strokeStyle = '#fde047';
@@ -205,10 +240,9 @@ export class Renderer {
         ctx.font = '15px "Segoe UI", sans-serif';
         ctx.fillText('Press R to Replay  |  M for Menu', w / 2, 476);
       } else {
-        ctx.fillText('WORKSHOP MASTERED — GAME COMPLETED', w / 2, h / 2 - 18);
         ctx.fillStyle = '#e8dcc4';
         ctx.font = '18px "Segoe UI", sans-serif';
-        ctx.fillText('All available levels complete! Press R to Replay  |  M for Menu', w / 2, h / 2 + 24);
+        ctx.fillText('All available levels complete! Press R to Replay  |  M for Menu', w / 2, 426);
       }
     } else if (state === 'GAME_OVER') {
       ctx.fillStyle = 'rgba(20, 6, 6, 0.78)';
@@ -272,11 +306,18 @@ export class Renderer {
 
       ctx.fillStyle = isUnlocked ? '#e8dcc4' : '#6b5a4a';
       ctx.font = 'bold 28px "Segoe UI", sans-serif';
-      ctx.fillText(`${i + 1}`, x + cardW / 2, y + 54);
+      ctx.fillText(`${i + 1}`, x + cardW / 2, y + 46);
 
-      ctx.font = 'bold 12px "Segoe UI", sans-serif';
+      if (isUnlocked) {
+        const stars = info.levelStars?.[i] ?? 0;
+        ctx.fillStyle = stars > 0 ? '#fde047' : '#7c6652';
+        ctx.font = 'bold 14px "Segoe UI", sans-serif';
+        ctx.fillText('★'.repeat(stars) + '☆'.repeat(3 - stars), x + cardW / 2, y + 72);
+      }
+
+      ctx.font = 'bold 11px "Segoe UI", sans-serif';
       ctx.fillStyle = isUnlocked ? '#5eead4' : '#7c6652';
-      ctx.fillText(isUnlocked ? 'UNLOCKED' : 'LOCKED', x + cardW / 2, y + 84);
+      ctx.fillText(isUnlocked ? 'UNLOCKED' : 'LOCKED', x + cardW / 2, y + 95);
     }
 
     // Back button
@@ -288,5 +329,54 @@ export class Renderer {
     ctx.fillStyle = '#e8dcc4';
     ctx.font = 'bold 16px "Segoe UI", sans-serif';
     ctx.fillText('BACK (ESC)', w / 2, 566);
+  }
+
+  _drawAchievements(ctx, w, h, achievements) {
+    ctx.fillStyle = 'rgba(12, 9, 6, 0.9)';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#e8dcc4';
+    ctx.font = 'bold 30px "Segoe UI", sans-serif';
+    ctx.fillText('WORKSHOP ACHIEVEMENTS', w / 2, 96);
+
+    const startY = 140;
+    const rowH = 60;
+    const cardW = 680;
+    const x = (w - cardW) / 2;
+
+    achievements.forEach((a, idx) => {
+      const y = startY + idx * (rowH + 8);
+      ctx.fillStyle = a.unlocked ? '#2d2219' : '#18130f';
+      ctx.strokeStyle = a.unlocked ? '#fde047' : '#4a3828';
+      ctx.lineWidth = 2;
+      ctx.fillRect(x, y, cardW, rowH);
+      ctx.strokeRect(x, y, cardW, rowH);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = a.unlocked ? '#fde047' : '#8c7a6b';
+      ctx.font = 'bold 16px "Segoe UI", sans-serif';
+      ctx.fillText(a.title, x + 18, y + 25);
+
+      ctx.fillStyle = a.unlocked ? '#e8dcc4' : '#6b5a4a';
+      ctx.font = '13px "Segoe UI", sans-serif';
+      ctx.fillText(a.description, x + 18, y + 46);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = a.unlocked ? '#5eead4' : '#7c6652';
+      ctx.font = 'bold 13px "Segoe UI", sans-serif';
+      ctx.fillText(a.unlocked ? 'UNLOCKED' : 'LOCKED', x + cardW - 18, y + 36);
+    });
+
+    // Back button (510..690, 560..602)
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#2d2219';
+    ctx.strokeStyle = '#c89d66';
+    ctx.lineWidth = 2;
+    ctx.fillRect(510, 560, 180, 42);
+    ctx.strokeRect(510, 560, 180, 42);
+    ctx.fillStyle = '#e8dcc4';
+    ctx.font = 'bold 16px "Segoe UI", sans-serif';
+    ctx.fillText('BACK (ESC)', w / 2, 587);
   }
 }
