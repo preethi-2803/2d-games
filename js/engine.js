@@ -529,7 +529,7 @@ export class GameEngine {
           if (this.input.mouse.isDown) {
             const dy = this._lastDialDragY - my;
             if (Math.abs(dy) > 0) {
-              this.resonance.tuneSmooth(dy * 0.75);
+              this.resonance.tuneSmooth(dy * 0.50);
               this._lastDialDragY = my;
             }
           } else {
@@ -537,20 +537,25 @@ export class GameEngine {
           }
         }
 
-        // Mouse wheel: precise 1 Hz adjustments per notch
+        const stepOneHz = (dir) => {
+          this.resonance.setFrequency(Math.round(this.resonance.frequency) + dir);
+        };
+
+        // Mouse wheel: precise 1 Hz adjustments per notch (snapped to integer Hz)
         const wheel = this.input.getWheelDelta();
         if (wheel !== 0) {
-          this.resonance.tuneSmooth(-Math.sign(wheel) * 1);
+          stepOneHz(-Math.sign(wheel));
         }
 
-        // Keyboard Q/E: deliberate single-press steps (5 Hz, or 1 Hz with Shift)
+        // Keyboard Q/E: deliberate single-press steps (5 Hz, or integer-snapped 1 Hz with Shift)
         const shift =
           this.input.isKeyDown('ShiftLeft') || this.input.isKeyDown('ShiftRight');
-        const step = shift ? 1 : 5;
         if (this.input.wasKeyJustPressed('KeyQ')) {
-          this.resonance.tuneSmooth(-step);
+          if (shift) stepOneHz(-1);
+          else this.resonance.tuneSmooth(-5);
         } else if (this.input.wasKeyJustPressed('KeyE')) {
-          this.resonance.tuneSmooth(step);
+          if (shift) stepOneHz(1);
+          else this.resonance.tuneSmooth(5);
         }
 
         tunedThisFrame = this.resonance.frequency !== prevFreq;

@@ -14,14 +14,22 @@ export class HudRenderer {
       this._drawResonanceTuner(ctx, 20, 40, resonanceSystem, viaductLocked);
     }
     if (resourceInfo) {
-      this._drawResourceCounters(ctx, canvasWidth, resourceInfo, viaductLocked, pressureSystem);
+      this._drawResourceCounters(ctx, canvasWidth, resourceInfo, viaductLocked, pressureSystem, tensionSystem);
     }
     if (pressureSystem.isWarning && !pressureSystem.isOverloaded) {
       this._drawWarningBanner(ctx, canvasWidth, pressureSystem);
     }
   }
 
-  _drawResourceCounters(ctx, canvasWidth, info, viaductLocked, pressureSystem) {
+  _getHighPressureThreshold(tensionSystem, fallback = 45) {
+    const raw = tensionSystem?.config?.highPressureThreshold;
+    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || raw > 100) {
+      return fallback;
+    }
+    return raw;
+  }
+
+  _drawResourceCounters(ctx, canvasWidth, info, viaductLocked, pressureSystem, tensionSystem = null) {
     const cx = canvasWidth / 2;
     ctx.save();
     ctx.fillStyle = 'rgba(27, 20, 15, 0.86)';
@@ -53,7 +61,7 @@ export class HudRenderer {
       ctx.fillStyle = '#7dd3fc';
       ctx.font = 'bold 12px "Segoe UI", sans-serif';
       ctx.fillText('VENTING PRESSURE (V)', cx, 92);
-    } else if (pressureSystem.pressure >= 45) {
+    } else if (pressureSystem.pressure >= this._getHighPressureThreshold(tensionSystem, 45)) {
       ctx.fillStyle = '#c89d66';
       ctx.font = '11px "Segoe UI", sans-serif';
       ctx.fillText('Hold V to Vent Pressure Faster', cx, 90);
@@ -164,14 +172,18 @@ export class HudRenderer {
 
     // Side readout panel
     const rx = cx + radius + 18;
+    const freqText = Number.isFinite(rs.frequency) ? `${rs.frequency.toFixed(1)} Hz` : '-- Hz';
+    const targetText = Number.isFinite(primary.targetFrequency) ? `${primary.targetFrequency.toFixed(1)} Hz` : '-- Hz';
+    const mismatchText = Number.isFinite(primary.mismatch) ? primary.mismatch.toFixed(1) : '--';
+
     ctx.textAlign = 'left';
     ctx.fillStyle = '#e8dcc4';
     ctx.font = 'bold 14px "Segoe UI", sans-serif';
-    ctx.fillText(`FREQ: ${Math.round(rs.frequency)} Hz`, rx, cy - 18);
+    ctx.fillText(`FREQ: ${freqText}`, rx, cy - 18);
 
     ctx.fillStyle = '#5eead4';
     ctx.font = 'bold 12px "Segoe UI", sans-serif';
-    ctx.fillText(`TARGET: ${primary.targetFrequency} Hz`, rx, cy + 2);
+    ctx.fillText(`TARGET: ${targetText}`, rx, cy + 2);
 
     // Resonance strength bar with activation threshold marker
     const barW = 130;
@@ -194,13 +206,13 @@ export class HudRenderer {
     const statusText = !viaductLocked
       ? 'STEP 1: Aim & Fire (Click / Space)'
       : !primary.pathValid
-        ? 'NO ACOUSTIC PATH (String Snapped?)'
+        ? this._getBlockedPathStatus(rs)
         : primary.pathAttenuation < primary.activationThreshold
           ? `SIGNAL WEAK (${Math.round(primary.pathAttenuation * 100)}%) — Vent Tension!`
           : primary.lockProgress > 0
             ? `HOLD STEADY — LOCKING ${Math.round(primary.lockProgress * 100)}%`
             : primary.isResonating
-              ? `STEP 2: Approaching (${Math.round(primary.mismatch)} Hz off)`
+              ? `STEP 2: Approaching (${mismatchText} Hz off)`
               : `STEP 2: Tune Dial (Sig ${Math.round(primary.pathAttenuation * 100)}%)`;
 
     ctx.fillStyle = primary.lockProgress > 0 ? '#fde047' : viaductLocked ? '#c89d66' : '#8c6239';
@@ -210,15 +222,29 @@ export class HudRenderer {
     ctx.restore();
   }
 
+  _getBlockedPathStatus(rs) {
+    const links = Array.isArray(rs?.acousticLinks) ? rs.acousticLinks : [];
+    const hasSnappedString = links.some((link) => Boolean(link?.isSnapped));
+    if (hasSnappedString) {
+      return 'STRING SNAPPED — Vent to Recover';
+    }
+    const hasObstacleBlock = links.some((link) => Boolean(link?.blockedByObstacle));
+    if (hasObstacleBlock) {
+      return 'WAITING FOR SHUTTER / GEAR';
+    }
+    return 'NO ACOUSTIC PATH';
+  }
+
   _drawTensionGauge(ctx, x, y, ts) {
     const w = 160;
     const h = 14;
     const pct = Math.round(ts.tension);
+    const warningThreshold = this._getHighPressureThreshold(ts, 45);
 
     let barColor = '#5eead4';
     if (ts.isBlocking()) {
       barColor = '#ef4444';
-    } else if (ts.tension >= 45) {
+    } else if (ts.tension >= warningThreshold) {
       barColor = '#f59e0b';
     }
 

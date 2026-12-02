@@ -219,8 +219,8 @@ export const LEVELS = [
     initialFrequency: 280,
     timeLimit: 65,
     maxShots: 4,
-    starThresholds: [1150, 1800, 2200],
-    scoring: { baseCompletion: 550, obstacleMasteryBonus: 250 },
+    starThresholds: [1150, 1700, 2000],
+    scoring: { baseCompletion: 550 },
     pressure: {
       fireSpike: 28,
       ventRate: 12,
@@ -506,7 +506,7 @@ export const LEVELS = [
         radius: 13,
         targetFrequency: 715,
         tolerance: 12,
-        activationThreshold: 0.85,
+        activationThreshold: 0.82,
         motion: {
           axis: 'both',
           rangeX: 25,
@@ -749,7 +749,7 @@ export const LEVELS = [
         radius: 13,
         targetFrequency: 665,
         tolerance: 12,
-        activationThreshold: 0.85,
+        activationThreshold: 0.82,
         motion: {
           axis: 'both',
           rangeX: 35,
@@ -781,7 +781,7 @@ export const LEVELS = [
         travel: 120,
         speed: 1.05,
         openThreshold: 0.45,
-        phase: 0,
+        phase: 0.40,
       },
     ],
     strings: [
@@ -939,7 +939,7 @@ export const LEVELS = [
         travel: 110,
         speed: 0.9,
         openThreshold: 0.45,
-        phase: 0,
+        phase: 0.20,
       },
     ],
     strings: [
@@ -1123,7 +1123,7 @@ export const LEVELS = [
         travel: 115,
         speed: 0.95,
         openThreshold: 0.45,
-        phase: 0,
+        phase: 0.30,
       },
     ],
     strings: [
@@ -1308,7 +1308,7 @@ export const LEVELS = [
         travel: 115,
         speed: 0.85,
         openThreshold: 0.45,
-        phase: 0,
+        phase: 0.15,
       },
     ],
     strings: [
