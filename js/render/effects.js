@@ -59,7 +59,7 @@ export class EffectsSystem {
 
     this.updateParticles(dt);
 
-    // Subtle boiler steam emission near pressure gauge (top-right) & venting
+    // Subtle boiler steam emission from overhead workshop pipe valve (clear of HUD gauges)
     if (pressureSystem) {
       const pNorm = Math.max(0, Math.min(1, pressureSystem.pressure / 100));
       const rate = pressureSystem.isVenting ? 26 : pNorm > 0.25 ? 4 + pNorm * 10 : 0;
@@ -68,12 +68,12 @@ export class EffectsSystem {
         while (this._steamAccum >= 1) {
           this._steamAccum -= 1;
           this.spawnParticle({
-            x: 1090 + (Math.random() - 0.5) * 34,
-            y: 44,
+            x: 960 + (Math.random() - 0.5) * 20,
+            y: 62,
             vx: (Math.random() - 0.5) * 18,
             vy: -28 - Math.random() * 24,
             gravity: -6,
-            size: pressureSystem.isVenting ? 5 : 3.5,
+            size: pressureSystem.isWarning ? 5 : pressureSystem.isVenting ? 4.5 : 3.5,
             life: 0.65 + Math.random() * 0.4,
             color: pressureSystem.isWarning ? 'rgba(252, 165, 165, 0.45)' : 'rgba(232, 220, 196, 0.3)',
             kind: 'steam',
