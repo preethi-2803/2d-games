@@ -30,7 +30,7 @@ export class InputHandler {
     this._onKeyUp = this._handleKeyUp.bind(this);
     this._onBlur = this._handleBlur.bind(this);
 
-    this.canvas.addEventListener('mousemove', this._onMouseMove);
+    window.addEventListener('mousemove', this._onMouseMove);
     this.canvas.addEventListener('mousedown', this._onMouseDown);
     this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
     window.addEventListener('mouseup', this._onMouseUp);
@@ -72,7 +72,29 @@ export class InputHandler {
   }
 
   _handleKeyDown(event) {
+    const tag = event.target?.tagName;
+    if (
+      tag === 'INPUT' ||
+      tag === 'TEXTAREA' ||
+      tag === 'SELECT' ||
+      event.target?.isContentEditable
+    ) {
+      return;
+    }
+
     const code = event.code;
+    if (
+      code === 'Space' ||
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight'
+    ) {
+      if (typeof event.preventDefault === 'function') {
+        event.preventDefault();
+      }
+    }
+
     if (!this.keys.has(code)) {
       this.justPressedKeys.add(code);
     }
@@ -136,7 +158,7 @@ export class InputHandler {
    * Removes all event listeners.
    */
   destroy() {
-    this.canvas.removeEventListener('mousemove', this._onMouseMove);
+    window.removeEventListener('mousemove', this._onMouseMove);
     this.canvas.removeEventListener('mousedown', this._onMouseDown);
     this.canvas.removeEventListener('wheel', this._onWheel);
     window.removeEventListener('mouseup', this._onMouseUp);

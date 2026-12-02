@@ -355,11 +355,6 @@ export class GameEngine {
         return;
       }
 
-      if (this.input.wasKeyJustPressed('KeyR')) {
-        this.resetLevel();
-        return;
-      }
-
       this.elapsedTime += dt;
       if (this.timeRemaining !== null) {
         this.timeRemaining = Math.max(0, this.timeRemaining - dt);
