@@ -271,8 +271,12 @@ export class HudRenderer {
     ctx.lineWidth = 8;
     ctx.stroke();
 
-    // Redline zone (85% - 100%)
-    const redStart = startAngle + totalSweep * 0.85;
+    // Redline zone (configured threshold - 100%)
+    const rawThresh = Number(ps?.config?.redlineThreshold);
+    const redlinePct = Number.isFinite(rawThresh)
+      ? Math.max(0, Math.min(100, rawThresh))
+      : 85;
+    const redStart = startAngle + totalSweep * (redlinePct / 100);
     ctx.beginPath();
     ctx.arc(cx, cy, radius - 10, redStart, startAngle + totalSweep);
     ctx.strokeStyle = 'rgba(239, 68, 68, 0.45)';
@@ -328,17 +332,23 @@ export class HudRenderer {
   }
 
   _drawWarningBanner(ctx, canvasWidth, ps) {
-    const remaining = Math.max(
-      0,
-      ps.config.overloadDuration - ps.redlineTimer
-    ).toFixed(1);
+    const rawDuration = Number(ps?.config?.overloadDuration);
+    const overloadDuration = Number.isFinite(rawDuration) ? rawDuration : 2.5;
+    const rawTimer = Number(ps?.redlineTimer);
+    const redlineTimer = Number.isFinite(rawTimer) ? rawTimer : 0;
+    const remaining = Math.max(0, overloadDuration - redlineTimer).toFixed(1);
+
+    const rawThresh = Number(ps?.config?.redlineThreshold);
+    const redlinePct = Number.isFinite(rawThresh)
+      ? Math.max(0, Math.min(100, Math.round(rawThresh)))
+      : 85;
 
     ctx.save();
     ctx.textAlign = 'center';
     ctx.fillStyle = '#ef4444';
     ctx.font = 'bold 18px "Segoe UI", sans-serif';
     ctx.fillText(
-      `CRITICAL REDLINE (>85%) — VENTING REQUIRED (${remaining}s)`,
+      `CRITICAL REDLINE (>${redlinePct}%) — VENTING REQUIRED (${remaining}s)`,
       canvasWidth / 2,
       114
     );

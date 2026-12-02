@@ -207,7 +207,10 @@ export class Renderer {
       ctx.fillText('Press P or ESC to Resume  |  M for Menu', w / 2, h / 2 + 26);
     } else if (state === 'LEVEL_COMPLETE') {
       ctx.save();
-      ctx.globalAlpha = Math.max(0.25, this.effects.overlayFade || 1);
+      const rawFade = Number(this.effects.overlayFade);
+      ctx.globalAlpha = Number.isFinite(rawFade)
+        ? Math.max(0.25, Math.min(1, rawFade))
+        : 1;
       ctx.fillStyle = 'rgba(12, 9, 6, 0.78)';
       ctx.fillRect(0, 0, w, h);
       ctx.textAlign = 'center';
@@ -413,7 +416,10 @@ export class Renderer {
 
   _drawGameCompleted(ctx, w, h, levelSelectInfo, resourceInfo) {
     ctx.save();
-    ctx.globalAlpha = Math.max(0.25, this.effects.overlayFade || 1);
+    const rawFade = Number(this.effects.overlayFade);
+    ctx.globalAlpha = Number.isFinite(rawFade)
+      ? Math.max(0.25, Math.min(1, rawFade))
+      : 1;
     ctx.fillStyle = 'rgba(10, 8, 5, 0.88)';
     ctx.fillRect(0, 0, w, h);
 
